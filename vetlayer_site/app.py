@@ -6,6 +6,7 @@ import math
 import sqlite3
 import time
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -101,6 +102,10 @@ def create_app(
         timeout_s=db_timeout_s,
     )
 
+    # /healthz has threads of its own: report requests waiting on a locked database must not
+    # keep the health check from running.
+    health_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="healthz")
+
     async def db(fn, *args):
         """A storage call in a worker thread, so a locked database never blocks the event loop."""
         failed = False
@@ -126,6 +131,7 @@ def create_app(
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+            health_pool.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(
         redirect_slashes=False,
@@ -138,6 +144,7 @@ def create_app(
     app.state.settings = settings
     app.state.env = env
     app.state.storage = storage
+    app.state.health_pool = health_pool
     app.state.slots = RunSlots(settings.max_concurrent)
     app.state.lint_limiter = SlidingWindowLimiter(clock=clock)
     app.state.updates_limiter = SlidingWindowLimiter(UPDATES_WINDOWS, clock=clock)
@@ -211,7 +218,7 @@ def create_app(
 
     @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
     async def healthz() -> Response:
-        if not await asyncio.to_thread(storage.ping):
+        if not await asyncio.get_running_loop().run_in_executor(health_pool, storage.ping):
             return PlainTextResponse("unavailable", status_code=503)
         return PlainTextResponse("ok")
 

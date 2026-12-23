@@ -1108,3 +1108,48 @@ def test_a_credential_whose_first_word_is_no_scheme_is_never_stored(make, aim, n
     assert r.status_code == 502
     assert "contains part of the header value" in r.text
     assert app.state.storage.count() == 0
+
+
+def test_healthz_does_not_wait_behind_report_requests_and_sees_a_locked_database(
+    content_dir, data_dir
+):
+    """One event loop and a small default thread pool, as on a one-CPU machine."""
+    import asyncio
+    import sqlite3
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import httpx
+
+    app = create_app(Settings(content_dir=content_dir, data_dir=data_dir), db_timeout_s=1.0)
+    rid = app.state.storage.put("a.example", 0, "{}")
+    blocker = sqlite3.connect(data_dir / "site.db", isolation_level=None)
+    blocker.execute("begin exclusive")
+
+    async def main():
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=2))
+        transport = httpx.ASGITransport(app=app, client=(PEER, 50000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://site") as http:
+            reports = [asyncio.create_task(http.get(f"/lint/{rid}")) for _ in range(20)]
+            await asyncio.sleep(0.3)  # the small pool is now full of waiting report requests
+            started = time.monotonic()
+            health = await http.get("/healthz")
+            took = time.monotonic() - started
+            answers = await asyncio.gather(*reports)
+        return health, took, answers
+
+    try:
+        health, took, answers = asyncio.run(main())
+    finally:
+        blocker.close()
+    # Before the change: a 200 (select 1 never touches the file) after waiting for the pool.
+    assert health.status_code == 503 and took < 3, (health.status_code, took)
+    assert all(r.status_code == 503 for r in answers)
+
+
+def test_the_health_check_threads_are_shut_down_with_the_app(content_dir, data_dir):
+    app = create_app(Settings(content_dir=content_dir, data_dir=data_dir))
+    with TestClient(app) as client:
+        assert client.get("/healthz").text == "ok"
+        assert app.state.health_pool._shutdown is False
+    assert app.state.health_pool._shutdown is True

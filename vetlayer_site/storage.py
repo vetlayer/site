@@ -126,7 +126,9 @@ class Storage:
     def ping(self) -> bool:
         try:
             with self._locked():
-                return self._db.execute("select 1").fetchone() == (1,)
+                # a read of a table: `select 1` never touches the file
+                self._db.execute("select id from reports limit 1").fetchall()
+                return True
         except sqlite3.Error:
             return False
 
