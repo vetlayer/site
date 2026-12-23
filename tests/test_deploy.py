@@ -69,8 +69,12 @@ def test_the_entrypoint_owns_the_data_folder_then_drops_root_for_good():
 
 def test_dockerignore_keeps_out_data_history_and_caches():
     lines = set(_read(".dockerignore").split())
-    for name in (".git", ".venv", "tests", "data", "bootstrap", "*.db", ".pytest_cache"):
+    for name in (".git", ".venv", "tests", "data", "bootstrap", ".pytest_cache", ".claude"):
         assert name in lines
+    assert ".vetlayer" in lines
+    # patterns without **/ match only at the top level: nested copies need the prefix
+    for name in ("**/.env", "**/.env.*", "**/*.db", "**/*.db-*", "**/__pycache__", "**/*.pyc"):
+        assert name in lines, name
 
 
 def _fly() -> dict:
@@ -110,7 +114,7 @@ def test_deploy_guide_names_every_command_and_the_one_machine_rule():
     for command in (
         "fly auth login",
         "fly launch --copy-config --no-deploy --ha=false --name vetlayer-site --region sjc",
-        "fly volumes create data --size 1 --region sjc",
+        "fly volumes create data --size 1 --region sjc --scheduled-snapshots=false",
         "fly secrets set",
         "fly deploy --ha=false",
         "fly scale count 1",
@@ -131,3 +135,30 @@ def test_deploy_guide_names_every_command_and_the_one_machine_rule():
         assert command in guide, command
     assert guide.count("fly deploy --ha=false") >= 2  # first deploy and update
     assert re.search(r"app = \"vetlayer-site\"", _read("fly.toml"))  # the name the guide uses
+
+
+def test_snapshots_are_off_when_the_volume_is_created_and_the_files_agree():
+    guide = _read("DEPLOY.md")
+    create = re.search(r"^fly volumes create .*$", guide, re.MULTILINE)
+    assert create and "--scheduled-snapshots=false" in create.group(0)
+    assert "fly volumes show <id>" in guide
+    assert "fly volumes update <id> --scheduled-snapshots=false" in guide
+    assert "checked against Fly's documentation" in guide and "not run" in guide
+    # fly.toml applies only when `fly deploy` creates the volume: both files say so
+    comment = _read("fly.toml")
+    assert "only when `fly deploy` creates the volume" in comment
+    assert "only when `fly deploy` creates the volume" in guide
+    backups = guide[guide.index("Backups:") :]
+    assert "--scheduled-snapshots=false" in backups
+
+
+def test_the_guide_tells_the_reader_to_check_fly_toml_and_the_first_lint_answer():
+    guide = _read("DEPLOY.md")
+    assert "git diff fly.toml" in guide
+    step = guide[guide.index("A lint from the form") :]
+    assert "303" in step.split("\n")[0] or "303" in step[:600]
+    assert "answers `200`" not in step
+
+
+def test_the_memory_comment_says_each_check_under_attack():
+    assert "275 MB for each check" in _read("fly.toml")

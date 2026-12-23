@@ -23,11 +23,12 @@ primary_region = "sjc"
   source = "data"
   destination = "/data"
   initial_size = "1gb"
-  # No snapshots: they would keep reports longer than the 7 days the pages state.
+  # No snapshots: they would keep reports longer than the 7 days the pages state. This line applies
+  # only when `fly deploy` creates the volume; DEPLOY.md creates it with --scheduled-snapshots=false.
   scheduled_snapshots = false
 
 [[vm]]
   # Measured: the web process uses about 90 MB; up to two lint checks run at once at about 80 MB
-  # each in normal use, and 275 MB in total under attack. 1 GB leaves room.
+  # each in normal use, and up to about 275 MB for each check under attack. 1 GB leaves room.
   size = "shared-cpu-1x"
   memory = "1gb"

@@ -2,7 +2,7 @@
 
 For the maintainer only. Agent sessions never run any of this.
 
-Status of these instructions: the image was built and run with Docker on a laptop (non-root user, `/data` ownership, every page, restart keeping data). **Every `fly` command below is not tested**: nobody has run them against a Fly account. Read the output of each step before the next.
+Status of these instructions: the image was built and run with Docker on a laptop (non-root user, `/data` ownership, every page, restart keeping data). **Every `fly` command below is not tested**: nobody has run them against a Fly account. The flags used below were checked against Fly's documentation but not run. Read the output of each step before the next.
 
 The site must run as exactly one machine: the rate limits are kept in the memory of one process, and the volume belongs to one machine.
 
@@ -21,15 +21,21 @@ Expect: a browser window opens; the terminal ends with "successfully logged in".
 fly launch --copy-config --no-deploy --ha=false --name vetlayer-site --region sjc
 ```
 
-Expect: Fly reads `fly.toml` and creates the app `vetlayer-site`; nothing is deployed. If it says the name is taken, change `app` in `fly.toml` and run the command again with the new name. If it offers to change settings or to create a database, answer no.
+Expect: Fly reads `fly.toml` and creates the app `vetlayer-site`; nothing is deployed. If it says the name is taken, change `app` in `fly.toml` and run the command again with the new name. If it offers to change settings or to create a database, answer no. Afterwards run `git diff fly.toml`: `fly launch` may rewrite the file. Undo any change you did not mean (`git checkout fly.toml`); the one machine, the volume, the health check and `auto_stop_machines = "off"` must stay as they were.
 
 ## 3. Create the volume
 
 ```
-fly volumes create data --size 1 --region sjc
+fly volumes create data --size 1 --region sjc --scheduled-snapshots=false
 ```
 
 Expect: a prompt about creating one volume without a second for redundancy; answer yes (one machine is the point). `fly volumes list` then shows one volume named `data` in `sjc`.
+
+Fly turns scheduled snapshots on by default for a volume made with `fly volumes create`. The `scheduled_snapshots = false` line in `fly.toml` applies only when `fly deploy` creates the volume, which is why the flag is given here. A snapshot would keep reports longer than the 7 days the pages state, so check: `fly volumes show <id>` must show scheduled snapshots off (use the id from `fly volumes list`). For a volume that already exists, turn them off with:
+
+```
+fly volumes update <id> --scheduled-snapshots=false
+```
 
 ## 4. Secrets
 
@@ -66,7 +72,7 @@ Run these against the live site.
 
 1. Health: `curl -i https://vetlayer.dev/healthz` answers `200`.
 2. A rule anchor: `curl -s https://vetlayer.dev/rules | grep -c 'id="r9"'` prints `1`; open https://vetlayer.dev/rules#r9 in a browser and it scrolls to rule 9.
-3. A lint from the form: open https://vetlayer.dev/, enter a public MCP server URL, press the button, and get a report page. (The next check also needs a minute of waiting after this one.)
+3. A lint from the form: open https://vetlayer.dev/, enter a public MCP server URL, press the button, and get a report page (the form answers `303` and sends you to it). (The next check also needs a minute of waiting after this one.)
 4. A visitor cannot forge the address. Wait one minute after step 3, then send two POSTs from the same machine, each with a different made-up `Fly-Client-IP` header:
 
 ```
@@ -74,7 +80,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Fly-Client-IP: 203.0.113.10' --data
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Fly-Client-IP: 203.0.113.11' --data-urlencode 'url=https://example.com/mcp' https://vetlayer.dev/lint
 ```
 
-Expect: the first prints some answer (200, or 400/502 if example.com is not an MCP server); the second prints `429`. That shows Fly replaced the made-up header with your real address, so both requests were counted as one visitor.
+Expect: the first prints some answer (`303` for a successful lint, or 400/502 if example.com is not an MCP server); the second prints `429`. That shows Fly replaced the made-up header with your real address, so both requests were counted as one visitor.
 
 If the second does NOT print `429`, a visitor can choose their own address, and every limit can be bypassed. Take the site down at once with `fly scale count 0`, and open an issue. Fly's documentation does not say whether it replaces a `Fly-Client-IP` header that the client sends; that is why this check exists. (If the first request is itself `429`, you linted less than a minute ago: wait and repeat.)
 
@@ -127,4 +133,4 @@ db.commit()
 
 `created` is a Unix time. Leave with `exit()` and then `exit`.
 
-Backups: the volume has none, by choice (`scheduled_snapshots = false`; a snapshot would keep reports longer than the 7 days the pages state). Reports expire, so losing them is fine, but the email addresses are kept until deleted, so copy them out now and then by running the select above and saving the result somewhere private.
+Backups: the volume has none, by choice (created with `--scheduled-snapshots=false`, and `scheduled_snapshots = false` in `fly.toml`; if `fly volumes show <id>` ever shows them on, run `fly volumes update <id> --scheduled-snapshots=false`; a snapshot would keep reports longer than the 7 days the pages state). Reports expire, so losing them is fine, but the email addresses are kept until deleted, so copy them out now and then by running the select above and saving the result somewhere private.
