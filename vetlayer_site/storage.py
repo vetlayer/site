@@ -39,7 +39,6 @@ create table if not exists reports (
     {_SOURCE_COLUMN}
 );
 create index if not exists reports_created on reports (created);
-create index if not exists reports_host_created on reports (host, created);
 create table if not exists updates (
     email text not null,
     host text not null,
@@ -111,10 +110,27 @@ class Storage:
         self.purge()
 
     def _migrate(self) -> None:
-        """An older file has no source column: add it, and its rows become visitor reports."""
-        columns = [row[1] for row in self._db.execute("pragma table_info(reports)")]
-        if "source" not in columns:
-            self._db.execute(f"alter table reports add column {_SOURCE_COLUMN}")
+        """Bring an older file up to date, in one transaction.
+
+        An older file has no source column: add it (its rows become visitor reports). The badge
+        index covers only the rows a badge reads, so the query never opens a visitor row. It
+        replaces the first badge index. Taking the write lock before the check means two
+        processes opening an old file at once cannot both try to add the column.
+        """
+        self._db.execute("begin immediate")
+        try:
+            columns = [row[1] for row in self._db.execute("pragma table_info(reports)")]
+            if "source" not in columns:
+                self._db.execute(f"alter table reports add column {_SOURCE_COLUMN}")
+            self._db.execute(
+                "create index if not exists reports_badge on reports (host, created) "
+                "where source in ('scanner', 'owner')"
+            )
+            self._db.execute("drop index if exists reports_host_created")
+            self._db.execute("commit")
+        except BaseException:
+            self._db.execute("rollback")
+            raise
 
     @contextmanager
     def _locked(self):

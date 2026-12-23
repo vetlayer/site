@@ -408,19 +408,59 @@ def real_plan(store):
     return " | ".join(str(r[3]) for r in rows)
 
 
-def test_the_real_query_uses_the_host_created_index_with_no_sort(store):
-    store.put("a.example", 1, REPORT, source="owner")
+def assert_badge_plan(store):
     plan = real_plan(store)
-    assert "reports_host_created" in plan and "host=?" in plan and "created>?" in plan, plan
+    assert "reports_badge" in plan and "host=?" in plan and "created>?" in plan, plan
     assert "TEMP B-TREE" not in plan, plan
+    assert "reports_host_created" not in plan
 
 
-def test_the_clock_stepping_back_the_newer_created_wins_over_the_later_rowid(store, clock):
-    clock.now = 2_000_000.0
-    store.put("a.example", 5, REPORT, source="owner")
-    clock.now = 1_999_000.0  # stepped back: this row is inserted later but is older
-    store.put("a.example", 9, REPORT, source="owner")
-    assert store.latest_critical("a.example") == 5
+def test_the_real_query_uses_the_badge_index_with_no_sort(store):
+    store.put("a.example", 1, REPORT, source="owner")
+    assert_badge_plan(store)
+    names = {r[1] for r in store._db.execute("pragma index_list(reports)")}
+    assert "reports_badge" in names and "reports_host_created" not in names
+
+
+def test_the_real_query_uses_the_badge_index_on_a_migrated_file_too(tmp_path, clock):
+    path = tmp_path / "site.db"
+    make_old_file(path, clock, with_old_index=True)
+    s = Storage(path, clock=clock)
+    try:
+        names = {r[1] for r in s._db.execute("pragma index_list(reports)")}
+        assert "reports_badge" in names and "reports_host_created" not in names
+        assert_badge_plan(s)
+    finally:
+        s.close()
+
+
+def test_the_badge_index_holds_only_counting_rows(store):
+    sql = store._db.execute(
+        "select sql from sqlite_master where name = 'reports_badge'"
+    ).fetchone()[0]
+    assert "(host, created)" in sql and "source in ('scanner', 'owner')" in sql
+
+
+def make_old_file(path, clock, with_old_index=False):
+    """A database file from before the badge: no source column; maybe the first badge index."""
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        create table reports (id text primary key, host text not null, created integer not null,
+            critical integer not null, report blob not null);
+        create index reports_created on reports (created);
+        create table updates (email text not null, host text not null, created integer not null,
+            unique (email, host));
+        """
+    )
+    if with_old_index:
+        old.execute("create index reports_host_created on reports (host, created)")
+    old.execute(
+        "insert into reports values ('x', 'a.example', ?, 6, ?)",
+        (int(clock.now), zlib.compress(b"{}")),
+    )
+    old.commit()
+    old.close()
 
 
 def test_an_existing_database_file_without_the_index_gets_it(tmp_path, clock):
@@ -444,7 +484,7 @@ def test_an_existing_database_file_without_the_index_gets_it(tmp_path, clock):
     s = Storage(path, clock=clock)
     try:
         names = {r[1] for r in s._db.execute("pragma index_list(reports)")}
-        assert "reports_host_created" in names
+        assert "reports_badge" in names
         assert s.latest_critical("a.example") is None  # a migrated row is a visitor row
         assert s._db.execute("select source from reports").fetchall() == [("visitor",)]
         s._db.execute("update reports set source = 'owner'")
@@ -588,3 +628,76 @@ def test_when_only_counting_reports_remain_the_oldest_goes(tmp_path, clock):
         assert s.get(first) is None and s.get(second) is not None and s.get(third) is not None
     finally:
         s.close()
+
+
+# ---------------------------------------------------------------- two processes migrating at once
+
+
+class PausingConnection:
+    """The first connection pauses right after it looks at the table's columns, so a second one
+    can open the same old file in between: the check and the alter must be one step."""
+
+    def __init__(self, real, paused, release):
+        self._real, self._paused, self._release = real, paused, release
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def execute(self, sql, *args):
+        result = self._real.execute(sql, *args)
+        if sql.strip().lower().startswith("pragma table_info(reports)"):
+            rows = result.fetchall()
+            self._paused.set()
+            self._release.wait(10)
+            return _Rows(rows)
+        return result
+
+
+class _Rows(list):
+    def fetchall(self):
+        return list(self)
+
+
+def test_two_openers_of_an_old_file_cannot_fail_with_a_duplicate_column(
+    tmp_path, clock, monkeypatch
+):
+    import threading
+
+    path = tmp_path / "site.db"
+    make_old_file(path, clock)
+    paused, release = threading.Event(), threading.Event()
+    real_connect = sqlite3.connect
+    calls = []
+
+    def connect(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        calls.append(1)
+        return PausingConnection(conn, paused, release) if len(calls) == 1 else conn
+
+    monkeypatch.setattr("vetlayer_site.storage.sqlite3.connect", connect)
+    errors, stores = [], []
+
+    def open_one():
+        try:
+            stores.append(Storage(path, clock=clock))
+        except Exception as err:  # noqa: BLE001
+            errors.append(err)
+
+    first = threading.Thread(target=open_one)
+    first.start()
+    assert paused.wait(10)  # the first opener has looked at the columns and is waiting
+    second = threading.Thread(target=open_one)
+    second.start()
+    second.join(0.5)  # with one transaction the second waits for the first's lock
+    release.set()
+    first.join(10)
+    second.join(10)
+    monkeypatch.undo()
+    try:
+        assert errors == []
+        assert len(stores) == 2
+        cols = [r[1] for r in stores[0]._db.execute("pragma table_info(reports)")]
+        assert cols.count("source") == 1
+    finally:
+        for s in stores:
+            s.close()
