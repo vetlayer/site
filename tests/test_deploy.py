@@ -3,7 +3,12 @@
 import json
 import re
 import stat
+import tomllib
 from pathlib import Path
+
+import pytest
+
+from vetlayer_site.settings import Settings
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -66,3 +71,35 @@ def test_dockerignore_keeps_out_data_history_and_caches():
     lines = set(_read(".dockerignore").split())
     for name in (".git", ".venv", "tests", "data", "bootstrap", "*.db", ".pytest_cache"):
         assert name in lines
+
+
+def _fly() -> dict:
+    return tomllib.loads(_read("fly.toml"))
+
+
+def test_fly_toml_matches_the_dockerfile_and_the_settings():
+    fly = _fly()
+    final = _final_stage(_read("Dockerfile"))
+    service = fly["http_service"]
+    assert service["internal_port"] == 8080  # the port uvicorn is started on
+    assert '"--port", "8080"' in final
+    check = service["checks"][0]
+    assert check["path"] == "/healthz" and check["method"] == "GET"
+    assert fly["mounts"][0]["destination"] == "/data"  # VETLAYER_SITE_DATA_DIR in the image
+    assert "VETLAYER_SITE_DATA_DIR=/data" in final
+    assert fly["mounts"][0]["scheduled_snapshots"] is False
+    # the variable name the app reads, and the value it accepts
+    env = fly["env"]
+    assert env == {"VETLAYER_SITE_TRUST_FLY_CLIENT_IP": "1"}
+    with pytest.MonkeyPatch.context() as mp:
+        for name, value in env.items():
+            mp.setenv(name, value)
+        assert Settings.from_env().trust_fly_client_ip is True
+
+
+def test_fly_toml_runs_exactly_one_machine_that_never_stops():
+    service = _fly()["http_service"]
+    assert service["auto_stop_machines"] == "off"  # a string, as Fly's newer config expects
+    assert service["min_machines_running"] == 1
+    assert service["force_https"] is True
+    assert len(_fly()["mounts"]) == 1  # one volume belongs to one machine
