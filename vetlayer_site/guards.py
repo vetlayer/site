@@ -191,6 +191,35 @@ def parse_target(text: str) -> Target:
     return target
 
 
+BADGE_CHARS = re.compile(r"[A-Za-z0-9.:\[\]-]+")
+
+
+def parse_badge_host(text: str) -> str:
+    """The host as /lint stores it, from a bare host in a badge address; Refused for anything else.
+
+    Only a host name, an IPv4 address or an IPv6 address (with or without brackets) is accepted:
+    no port, user name, path, query, fragment or space. The checks themselves are parse_target's,
+    so a host is accepted here exactly when /lint would accept it on port 443 and store it.
+    """
+    if not BADGE_CHARS.fullmatch(text) or len(text) > MAX_HOST_LENGTH + 2:
+        raise Refused(URL_HOST)
+    if text.startswith("["):
+        if not text.endswith("]"):
+            raise Refused(URL_HOST)
+        authority = text
+    elif text.count(":") >= 2:
+        authority = f"[{text}]"
+    elif ":" in text:
+        raise Refused(URL_PORT)
+    else:
+        authority = text
+    target = parse_target(f"https://{authority}")
+    shown = f"[{target.host}]" if ":" in target.host else target.host
+    if target.url != f"https://{shown}" or target.port != 443:
+        raise Refused(URL_MISMATCH)
+    return target.host
+
+
 def is_public_address(text: str) -> bool:
     """True only for a global unicast address. Fails closed on anything unparseable."""
     if not isinstance(text, str) or "%" in text:
