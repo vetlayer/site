@@ -13,8 +13,8 @@ EXPECTED_ZERO = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="115.6" height="20" '
     'viewBox="0 0 115.6 20" role="img" aria-label="vetlayer: 0 critical">'
     "<title>vetlayer: 0 critical</title>"
-    '<clipPath id="c"><rect width="115.6" height="20" rx="3"/></clipPath>'
-    '<g clip-path="url(#c)">'
+    '<clipPath id="c1156"><rect width="115.6" height="20" rx="3"/></clipPath>'
+    '<g clip-path="url(#c1156)">'
     '<rect width="115.6" height="20" fill="#2e7d32"/>'
     '<rect width="56.8" height="20" fill="#424242"/></g>'
     '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" '
@@ -120,3 +120,17 @@ def test_output_depends_only_on_the_number():
         render_badge(True)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         render_badge(-1)
+
+
+def test_the_clip_id_follows_the_width_so_inline_badges_do_not_clip_each_other():
+    ids = {}
+    for critical in (0, 3, None, 12345, 10**9):
+        root = parse(render_badge(critical))
+        clip = root.find(f"{SVG}clipPath")
+        width = root.get("width")
+        assert root.find(f"{SVG}g").get("clip-path") == f"url(#{clip.get('id')})"
+        ids.setdefault(clip.get("id"), set()).add(width)
+    assert all(len(widths) == 1 for widths in ids.values())  # an equal id is an equal shape
+    assert len(ids) == len(
+        {float(parse(render_badge(n)).get("width")) for n in (0, 3, None, 12345, 10**9)}
+    )

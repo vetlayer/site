@@ -59,6 +59,8 @@ def render_badge(critical: int | None) -> str:
     message_box = message_text + 2 * PADDING
     total = label_box + message_box
     name = f"{LABEL}: {message}"
+    # Inline badges share one id space. The id is the width, so an equal id is an equal shape.
+    clip = f"c{total}"
 
     def text(centre: int, length: int, content: str) -> str:
         return (
@@ -70,8 +72,8 @@ def render_badge(critical: int | None) -> str:
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{_tenths(total)}" height="{HEIGHT}" '
         f'viewBox="0 0 {_tenths(total)} {HEIGHT}" role="img" aria-label="{name}">'
         f"<title>{name}</title>"
-        f'<clipPath id="c"><rect width="{_tenths(total)}" height="{HEIGHT}" rx="3"/></clipPath>'
-        f'<g clip-path="url(#c)">'
+        f'<clipPath id="{clip}"><rect width="{_tenths(total)}" height="{HEIGHT}" rx="3"/></clipPath>'
+        f'<g clip-path="url(#{clip})">'
         # the message colour fills the whole badge and the label sits on it: no seam shows
         # between the two where the edge falls inside a pixel
         f'<rect width="{_tenths(total)}" height="{HEIGHT}" fill="{fill}"/>'
