@@ -216,32 +216,86 @@ _STATUS = r"[0-9]{3}"
 _SECONDS = r"[0-9.]{1,8}"
 _STREAMABLE = "check that it speaks MCP over streamable HTTP, or raise the timeout."
 
-_ALLOWED = tuple(
-    re.compile(pattern)
-    for pattern in (
+
+def _site(pattern: str, wording: str) -> tuple[re.Pattern[str], str]:
+    """A message the CLI may print, and what the page says instead.
+
+    The wording is the site's own: it never repeats the CLI's text, which names command line
+    options a visitor cannot use. It may use only the named groups of the pattern: `label` (the
+    origin or "the server URL"), and integers (`status`, `seconds`, `code`, `pages`).
+    """
+    return re.compile(pattern), wording
+
+
+_SITE_WORDING = (
+    _site(
         re.escape("The URL given to --url must start with http:// or https:// and name a host."),
+        "Enter an address that starts with https:// and names a host.",
+    ),
+    _site(
         re.escape(
             "A --header name must be made of letters, digits and the characters "
             "!#$%&'*+-.^_`|~ before the first colon; check it and try again."
         ),
+        "The header name is not valid. Choose Authorization or X-API-Key, or no header.",
+    ),
+    _site(
         re.escape(
             "A --header value must not contain control characters such as a line break; "
             "check it and try again."
         ),
-        rf"No answer from {_LABEL} within {_SECONDS}s; {re.escape(_STREAMABLE)}",
-        rf"No answer from {_LABEL}; {re.escape(_STREAMABLE)}",
-        rf"Could not connect to {_LABEL}; check the URL and that the server is reachable\.",
-        rf"{_START} redirected to a different address; pass the server's final URL to --url\.",
-        rf"{_START} refused the request \(HTTP {_STATUS}\); pass credentials with "
-        rf"--header \"Name: value\"\.",
-        rf"{_START} answered HTTP {_STATUS}; check that the URL is the server's MCP endpoint\.",
-        rf"{_START} did not complete the MCP handshake; check that the URL is a streamable "
-        r"HTTP MCP endpoint\.",
-        r"The server completed the handshake but tools/list failed \(error -?[0-9]{1,10}\); "
-        r"check the server's tools/list handler\.",
-        r"The server kept returning more pages after [0-9]{1,4} pages of tools; "
+        "The header value must not contain control characters such as a line break. "
+        "Check it and try again.",
+    ),
+    _site(
+        rf"No answer from (?P<label>{_LABEL}) within (?P<seconds>{_SECONDS})s; "
+        rf"{re.escape(_STREAMABLE)}",
+        "No answer from {label} within {seconds} seconds. Check that it speaks MCP over "
+        "streamable HTTP, or try again later.",
+    ),
+    _site(
+        rf"No answer from (?P<label>{_LABEL}); {re.escape(_STREAMABLE)}",
+        "No answer from {label}. Check that it speaks MCP over streamable HTTP, or try again "
+        "later.",
+    ),
+    _site(
+        rf"Could not connect to (?P<label>{_LABEL}); "
+        r"check the URL and that the server is reachable\.",
+        "Could not connect to {label}. Check the address and that the server is reachable.",
+    ),
+    _site(
+        rf"(?P<label>{_START}) redirected to a different address; "
+        r"pass the server's final URL to --url\.",
+        "{label} redirected to a different address. Enter the server's final URL.",
+    ),
+    _site(
+        rf"(?P<label>{_START}) refused the request \(HTTP (?P<status>{_STATUS})\); "
+        r"pass credentials with --header \"Name: value\"\.",
+        "{label} refused the request (HTTP {status}). Choose a header and enter its value.",
+    ),
+    _site(
+        rf"(?P<label>{_START}) answered HTTP (?P<status>{_STATUS}); "
+        r"check that the URL is the server's MCP endpoint\.",
+        "{label} answered HTTP {status}. Check that the address is the server's MCP endpoint.",
+    ),
+    _site(
+        rf"(?P<label>{_START}) did not complete the MCP handshake; check that the URL is a "
+        r"streamable HTTP MCP endpoint\.",
+        "{label} did not complete the MCP handshake. Check that the address is a streamable "
+        "HTTP MCP endpoint.",
+    ),
+    _site(
+        r"The server completed the handshake but tools/list failed "
+        r"\(error (?P<code>-?[0-9]{1,10})\); check the server's tools/list handler\.",
+        "The server completed the handshake but tools/list failed (error {code}). "
+        "Check the server's tools/list handler.",
+    ),
+    _site(
+        r"The server kept returning more pages after (?P<pages>[0-9]{1,4}) pages of tools; "
         r"check that it ends its tools/list pagination\.",
-    )
+        "The server kept returning more pages after {pages} pages of tools. "
+        "Check that it ends its tools/list pagination.",
+    ),
 )
 # The one message that carries server-chosen property names in parentheses: keep the fixed part.
 _INVALID_RESULT = re.compile(
@@ -250,23 +304,25 @@ _INVALID_RESULT = re.compile(
     re.DOTALL,
 )
 INVALID_RESULT_SENTENCE = (
-    "The server completed the handshake but its tools/list result is not valid; "
-    "check the server's tool definitions."
+    "The server completed the handshake but its tools/list result is not valid. "
+    "Check the server's tool definitions."
 )
 _PREFIX = "vetlayer: "
 
 
 def safe_error(stderr: str) -> str:
-    """The CLI's message without its "vetlayer: " prefix if it is one we know is safe to show,
-    else the generic sentence. Server text never gets through."""
+    """The site's own wording for a CLI message we know is safe, else the generic sentence.
+    Server text never gets through, and neither does the CLI's text: it names command line
+    options a visitor cannot use."""
     text = stderr.strip()
     if not text.startswith(_PREFIX):
         return COULD_NOT_RUN
     text = text[len(_PREFIX) :]
     if _INVALID_RESULT.fullmatch(text):
         return INVALID_RESULT_SENTENCE
-    if any(pattern.fullmatch(text) for pattern in _ALLOWED):
-        return text
+    for pattern, wording in _SITE_WORDING:
+        if found := pattern.fullmatch(text):
+            return wording.format(**found.groupdict())
     return COULD_NOT_RUN
 
 

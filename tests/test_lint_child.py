@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -145,7 +146,7 @@ def test_connect_guard_blocks_every_family_and_address_kind(monkeypatch):
 # ---------------------------------------------------------------- what the server can do
 
 
-REDIRECTED = "redirected to a different address; pass the server's final URL to --url."
+REDIRECTED = "redirected to a different address. Enter the server's final URL."
 
 
 def _redirect_run(location, *, header=True):
@@ -209,7 +210,7 @@ def test_a_slow_server_ends_at_the_deadline_with_a_fixed_message():
     with BikeServer("slow", delay_s=30) as server:
         out, _ = run_child(request_for(server, timeout_s=1.0), script=LOOPBACK, timeout=30)
     assert out["ok"] is False
-    assert "within 1s" in out["error"]
+    assert "within 1 seconds" in out["error"]
     assert "/mcp" not in out["error"]
 
 
@@ -398,8 +399,8 @@ def _invalid_result_message(*server_chosen_names):
 
 
 INVALID_RESULT_SENTENCE = (
-    "The server completed the handshake but its tools/list result is not valid; "
-    "check the server's tool definitions."
+    "The server completed the handshake but its tools/list result is not valid. "
+    "Check the server's tool definitions."
 )
 
 
@@ -474,8 +475,35 @@ def _allowed_messages():
 
 
 @pytest.mark.parametrize("message", _allowed_messages())
-def test_every_fixed_or_origin_and_integer_message_still_arrives(message):
-    assert lint_child.safe_error(f"vetlayer: {message}\n") == message
+def test_every_allowlisted_message_maps_to_site_wording_without_options(message):
+    out = lint_child.safe_error(f"vetlayer: {message}\n")
+    assert out != lint_child.COULD_NOT_RUN
+    assert "--" not in out
+    assert "raise the timeout" not in out
+    for kept in re.findall(r"https?://[^\s;]+|HTTP \d+|error -?\d+|after \d+ pages", message):
+        assert kept in out  # the origin label and the integers survive
+
+
+def test_the_site_wording_for_the_commonest_cases():
+    redirect = lint_child.safe_error(
+        "vetlayer: https://a.example redirected to a different address; "
+        "pass the server's final URL to --url.\n"
+    )
+    assert redirect == (
+        "https://a.example redirected to a different address. Enter the server's final URL."
+    )
+    refused = lint_child.safe_error(
+        "vetlayer: https://a.example:8443 refused the request (HTTP 401); "
+        'pass credentials with --header "Name: value".\n'
+    )
+    assert refused == (
+        "https://a.example:8443 refused the request (HTTP 401). Choose a header and enter its value."
+    )
+    slow = lint_child.safe_error(
+        "vetlayer: No answer from https://a.example within 8s; check that it speaks MCP over "
+        "streamable HTTP, or raise the timeout.\n"
+    )
+    assert "raise the timeout" not in slow and "within 8 seconds" in slow
 
 
 @pytest.mark.parametrize(
