@@ -1010,3 +1010,83 @@ def test_a_corrupt_stored_report_is_the_unreadable_case_not_a_500(make, blob):
     assert first.status_code == 404
     assert first.text == client.get("/lint/" + "A" * 22).text  # the same page as an unknown id
     assert storage.count() == 0  # and the row is gone
+
+
+# ---------------------------------------------------------------- what create_app wires up
+
+
+def _in_event_loop_thread():
+    import asyncio
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_healthz_pings_the_database_off_the_event_loop(make, monkeypatch):
+    app, client = make()
+    seen = []
+
+    def ping():
+        seen.append(_in_event_loop_thread())
+        return True
+
+    monkeypatch.setattr(app.state.storage, "ping", ping)
+    assert client.get("/healthz").text == "ok"
+    assert seen == [False]
+
+
+def test_the_hourly_purge_runs_off_the_event_loop(content_dir, data_dir, monkeypatch):
+    import threading
+
+    settings = Settings(content_dir=content_dir, data_dir=data_dir)
+    app = create_app(settings, purge_interval_s=0.01)
+    seen = []
+    called = threading.Event()
+
+    def purge():
+        seen.append(_in_event_loop_thread())
+        called.set()
+        return 0
+
+    monkeypatch.setattr(app.state.storage, "purge", purge)
+    with TestClient(app):
+        assert called.wait(5)
+    assert seen and not any(seen)
+
+
+def test_create_app_hands_its_database_timeout_to_storage(content_dir, data_dir):
+    import sqlite3
+    import time
+
+    settings = Settings(content_dir=content_dir, data_dir=data_dir)
+    app = create_app(settings, db_timeout_s=0.3)
+    blocker = sqlite3.connect(data_dir / "site.db", isolation_level=None)
+    blocker.execute("begin exclusive")
+    try:
+        started = time.monotonic()
+        with pytest.raises(sqlite3.OperationalError):
+            app.state.storage.count()
+        assert time.monotonic() - started < 1.5
+    finally:
+        blocker.close()
+
+
+def test_the_database_timeout_defaults_to_two_seconds():
+    import inspect
+
+    assert inspect.signature(create_app).parameters["db_timeout_s"].default == 2.0
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_the_database_file_is_private(content_dir, data_dir, existing):
+    import os
+
+    if existing:
+        data_dir.mkdir()
+        (data_dir / "site.db").write_bytes(b"")
+        os.chmod(data_dir / "site.db", 0o644)
+    create_app(Settings(content_dir=content_dir, data_dir=data_dir))
+    assert (data_dir / "site.db").stat().st_mode & 0o777 == 0o600
