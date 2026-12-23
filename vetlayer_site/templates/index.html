@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Vetlayer vets the MCP server your customers' AI agents use.</h1>
+<p>Vetlayer is an open-source linter for the MCP server your customers' AI agents use: it grades the server's tool definitions against a published set of design rules. Installed, it runs entirely on your machine; the form below runs the same check from this site.</p>
+<form method="post" action="/lint">
+<label for="url">MCP server URL</label>
+<input id="url" name="url" type="url" required placeholder="https://example.com/mcp">
+<label for="header_name">Header (optional)</label>
+<select id="header_name" name="header_name">
+<option value="">None</option>
+<option value="Authorization">Authorization</option>
+<option value="X-API-Key">X-API-Key</option>
+</select>
+<label for="header_value">Header value</label>
+<input id="header_value" name="header_value" type="password" autocomplete="off">
+<button type="submit">Lint this server</button>
+</form>
+<p class="muted">The header is used for this one run and never stored. The run only asks the server for its list of tools; it never calls one.</p>
+<p><a href="https://github.com/vetlayer/vetlayer">Vetlayer on GitHub</a> &middot; <a href="/rules">The design rules</a></p>
+{% endblock %}

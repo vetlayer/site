@@ -1,0 +1,34 @@
+app = "vetlayer-site"
+primary_region = "sjc"
+
+[env]
+  # Behind Fly's proxy every request comes from the proxy; the rate limit uses Fly-Client-IP.
+  VETLAYER_SITE_TRUST_FLY_CLIENT_IP = "1"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # The rate limiter and the hourly purge live in the process, so it must keep running.
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[mounts]]
+  source = "data"
+  destination = "/data"
+  initial_size = "1gb"
+  # No snapshots: they would keep reports longer than the 7 days the pages state. This line applies
+  # only when `fly deploy` creates the volume; DEPLOY.md creates it with --scheduled-snapshots=false.
+  scheduled_snapshots = false
+
+[[vm]]
+  # Measured: the web process uses about 90 MB; up to two lint checks run at once at about 80 MB
+  # each in normal use, and up to about 275 MB for each check under attack. 1 GB leaves room.
+  size = "shared-cpu-1x"
+  memory = "1gb"
