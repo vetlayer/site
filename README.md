@@ -25,6 +25,7 @@ All are environment variables; none is required.
 | `VETLAYER_SITE_DATA_DIR` | `./data` | Where `site.db` lives (gitignored). |
 | `VETLAYER_SITE_MAX_CONCURRENT` | `2` | Lint runs at once; a third visitor gets a 503 straight away. |
 | `VETLAYER_SITE_MAX_STORE_BYTES` | `524288000` (500 MiB) | Cap on stored report bytes; the oldest are deleted first. |
+| `VETLAYER_SITE_BADGE_HOSTS` | empty | Hosts that have a badge (see The badge), separated by commas or spaces. An invalid entry stops the site at startup. |
 | `VETLAYER_SITE_TRUST_FLY_CLIENT_IP` | off | Set to `1` behind Fly.io so the rate limit uses `Fly-Client-IP`. Leave off anywhere else, because the header can be forged. |
 
 ## How a lint runs

@@ -80,6 +80,7 @@ def test_readme_documents_the_settings_the_data_and_the_run_command():
         "VETLAYER_SITE_MAX_CONCURRENT",
         "VETLAYER_SITE_MAX_STORE_BYTES",
         "VETLAYER_SITE_TRUST_FLY_CLIENT_IP",
+        "VETLAYER_SITE_BADGE_HOSTS",
     ):
         assert name in readme, name
     assert "up to 7 days" in readme and "no IP" in readme.replace("**", "")

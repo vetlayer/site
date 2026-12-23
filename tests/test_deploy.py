@@ -94,11 +94,18 @@ def test_fly_toml_matches_the_dockerfile_and_the_settings():
     assert fly["mounts"][0]["scheduled_snapshots"] is False
     # the variable name the app reads, and the value it accepts
     env = fly["env"]
-    assert env == {"VETLAYER_SITE_TRUST_FLY_CLIENT_IP": "1"}
+    assert env == {"VETLAYER_SITE_TRUST_FLY_CLIENT_IP": "1", "VETLAYER_SITE_BADGE_HOSTS": ""}
     with pytest.MonkeyPatch.context() as mp:
         for name, value in env.items():
             mp.setenv(name, value)
         assert Settings.from_env().trust_fly_client_ip is True
+        assert Settings.from_env().badge_hosts == frozenset()
+
+
+def test_deploy_md_says_how_to_enable_a_badge_and_that_caching_delays_it():
+    text = _read("DEPLOY.md")
+    assert "VETLAYER_SITE_BADGE_HOSTS" in text
+    assert "an hour" in text and "fly.toml" in text
 
 
 def test_fly_toml_runs_exactly_one_machine_that_never_stops():

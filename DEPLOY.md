@@ -84,7 +84,11 @@ Expect: the first prints some answer (`303` for a successful lint, or 400/502 if
 
 If the second does NOT print `429`, a visitor can choose their own address, and every limit can be bypassed. Take the site down at once with `fly scale count 0`, and open an issue. Fly's documentation does not say whether it replaces a `Fly-Client-IP` header that the client sends; that is why this check exists. (If the first request is itself `429`, you linted less than a minute ago: wait and repeat.)
 
-## 8. Later
+## 8. Enable a badge for a host
+
+Badges are opt-in. Add the host name to the `VETLAYER_SITE_BADGE_HOSTS` line in `fly.toml` (names separated by commas or spaces, no port, path or `https://`), then deploy again with the commands in section 5. A bad entry stops the site at startup with a message naming it, so the new release does not come up; read `fly logs` for the entry it names and fix the line. A badge may take up to an hour to change, because every badge answer is cached for an hour.
+
+## 9. Later
 
 Update:
 
