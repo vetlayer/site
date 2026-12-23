@@ -33,6 +33,7 @@ FILL_NONE = "#2e7d32"  # no critical findings
 FILL_SOME = "#c62828"  # some critical findings
 FILL_UNKNOWN = "#616161"  # not linted: no report under 7 days old
 
+
 def _tenths(value: int) -> str:
     return f"{value // 10}.{value % 10}"
 
