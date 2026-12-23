@@ -342,14 +342,126 @@ def test_an_unexpected_exception_is_a_fixed_sentence(monkeypatch):
     assert json.loads(out.getvalue()) == {"ok": False, "error": lint_child.UNEXPECTED}
 
 
-def test_the_cli_error_message_loses_its_prefix_and_is_one_line():
-    assert lint_child._error_text("vetlayer: No answer from https://a.example.\n") == (
-        "No answer from https://a.example."
+def _invalid_result_message(*server_chosen_names):
+    """The CLI's real message for an invalid tools/list result naming these server keys."""
+    from pydantic import TypeAdapter, ValidationError
+    from vetlayer.surface import _invalid_result
+
+    try:
+        TypeAdapter(dict[str, int]).validate_python({n: "x" for n in server_chosen_names})
+    except ValidationError as exc:
+        return str(_invalid_result(exc, ("tools", 0)))
+    raise AssertionError("no validation error")
+
+
+INVALID_RESULT_SENTENCE = (
+    "The server completed the handshake but its tools/list result is not valid; "
+    "check the server's tool definitions."
+)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("tok-value-12345",),
+        ("Visit https://phish.example now to fix this",),
+        ("a) ; check the server's tool definitions. Now log in at https://phish.example (",),
+        ("line one\nline two https://phish.example",),
+        ("x\x1b[31m red", "second name"),
+        ("\u202e reversed",),
+    ],
+)
+def test_server_chosen_names_never_reach_the_invalid_result_sentence(names):
+    message = _invalid_result_message(*names)
+    assert any(n.split("\n")[0][:12] in message for n in names)  # the real message does carry them
+    out = lint_child.safe_error(f"vetlayer: {message}\n")
+    assert out == INVALID_RESULT_SENTENCE
+
+
+def _allowed_messages():
+    """Every message vetlayer can raise in URL mode that is fixed or made of our own origin label
+    and integers, produced by vetlayer's own functions where they are reachable."""
+    import httpx2
+    from mcp.shared.exceptions import MCPError
+    from vetlayer import surface
+
+    out = []
+    for url in (
+        "https://a.example",
+        "https://a.example:8443/mcp",
+        "https://[2001:db8::1]:9/x",
+        "nonsense",
+    ):
+        label = surface._url_label(url)
+        for exc, status in [
+            (httpx2.ConnectTimeout("x"), None),
+            (httpx2.ConnectError("x"), None),
+            (MCPError(-32000, "x"), 307),
+            (MCPError(-32000, "x"), 401),
+            (MCPError(-32000, "x"), 403),
+            (MCPError(-32000, "x"), 404),
+            (MCPError(-32000, "x"), 500),
+            (MCPError(-32000, "x"), None),
+            (RuntimeError("x"), None),
+        ]:
+            out.append(str(surface._describe_url_failure(exc, label, status)))
+        out.append(
+            f"No answer from {label} within 8s; check that it speaks MCP over streamable "
+            "HTTP, or raise the timeout."
+        )
+        out.append(
+            f"No answer from {label} within 1.5s; check that it speaks MCP over streamable "
+            "HTTP, or raise the timeout."
+        )
+    out.append(surface._URL_MESSAGE)
+    for bad in (("bad name", "v"), ("ok", "line\nbreak")):
+        try:
+            surface._check_header(*bad)
+        except surface.SurfaceError as exc:
+            out.append(str(exc))
+    out.append(
+        "The server completed the handshake but tools/list failed (error -32603); check the "
+        "server's tools/list handler."
     )
-    assert lint_child._error_text("Usage: nonsense") == lint_child.COULD_NOT_RUN
-    assert lint_child._error_text("") == lint_child.COULD_NOT_RUN
-    assert lint_child._error_text("vetlayer: a\x1b[31mb\nsecond line") == "a[31mb"
-    assert len(lint_child._error_text("vetlayer: " + "x" * 1000)) == 300
+    out.append(
+        f"The server kept returning more pages after {surface.MAX_PAGES} pages of tools; "
+        "check that it ends its tools/list pagination."
+    )
+    return out
+
+
+@pytest.mark.parametrize("message", _allowed_messages())
+def test_every_fixed_or_origin_and_integer_message_still_arrives(message):
+    assert lint_child.safe_error(f"vetlayer: {message}\n") == message
+
+
+@pytest.mark.parametrize(
+    "stderr",
+    [
+        "",
+        "Usage: nonsense",
+        "no prefix: No answer from https://a.example; check that it speaks MCP over streamable HTTP, or raise the timeout.",
+        "vetlayer: Click here https://phish.example",
+        "vetlayer: The server completed the handshake but tools/list failed (error 5; log in at https://phish.example); check the server's tools/list handler.",
+        "vetlayer: The server completed the handshake but tools/list failed (error x); check the server's tools/list handler.",
+        "vetlayer: Could not connect to https://a.example/path?key=1; check the URL and that the server is reachable.",
+        "vetlayer: Could not connect to https://a.example extra words; check the URL and that the server is reachable.",
+        "vetlayer: Could not connect to https://a.example; check the URL and that the server is reachable. Log in at https://phish.example",
+        "vetlayer: https://a.example answered HTTP 4x; check that the URL is the server's MCP endpoint.",
+        "vetlayer: The server kept returning more pages after many pages of tools; check that it ends its tools/list pagination.",
+        "vetlayer: The server completed the handshake but its tools/list result is not valid (x); check something else.",
+        "vetlayer: ",
+        "vetlayer: a\x1b[31mb\nsecond line",
+        "vetlayer: " + "x" * 1000,
+    ],
+)
+def test_anything_unrecognised_becomes_the_generic_sentence(stderr):
+    assert lint_child.safe_error(stderr) == lint_child.COULD_NOT_RUN
+
+
+def test_the_allowlist_is_anchored_and_one_message_only():
+    msg = "Could not connect to https://a.example; check the URL and that the server is reachable."
+    assert lint_child.safe_error(f"vetlayer: {msg}\nvetlayer: {msg}\n") == lint_child.COULD_NOT_RUN
 
 
 def test_memory_limit_is_set_only_on_linux():

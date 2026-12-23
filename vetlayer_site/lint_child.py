@@ -21,6 +21,7 @@ Nothing here prints exception text: an unexpected failure is one fixed sentence.
 import contextlib
 import io
 import json
+import re
 import socket
 import sys
 from typing import Any
@@ -37,8 +38,6 @@ UNEXPECTED = "The check failed unexpectedly."
 COULD_NOT_RUN = "The check could not be run."
 ECHOED_HEADER = "The server's answer repeats the header value, so the report was not kept."
 BLOCKED_CONNECTION = "blocked"  # the OSError text; the CLI never shows it
-
-_MAX_ERROR_CHARS = 300
 
 
 class _Request:
@@ -186,14 +185,68 @@ def error_repeats_header(error: str, value: str) -> bool:
     return echoes_header_value([error], value)
 
 
-def _error_text(stderr: str) -> str:
-    """The CLI's own message without its "vetlayer: " prefix; one printable line."""
-    line = stderr.strip().splitlines()[0] if stderr.strip() else ""
-    prefix = "vetlayer: "
-    if not line.startswith(prefix):
+# What the CLI may say in URL mode. Only text that is fixed, or made of our own origin label and
+# integers, reaches the visitor; every other message becomes COULD_NOT_RUN. An allowlist, not a
+# blocklist: a message from a new vetlayer version is generic until it is added here and tested.
+_ORIGIN = r"https?://(?:[A-Za-z0-9.-]{1,200}|\[[0-9A-Fa-f:.]{2,45}\])(?::[0-9]{1,5})?"
+_LABEL = rf"(?:the server URL|{_ORIGIN})"
+_START = rf"(?:The server URL|{_ORIGIN})"
+_STATUS = r"[0-9]{3}"
+_SECONDS = r"[0-9.]{1,8}"
+_STREAMABLE = "check that it speaks MCP over streamable HTTP, or raise the timeout."
+
+_ALLOWED = tuple(
+    re.compile(pattern)
+    for pattern in (
+        re.escape("The URL given to --url must start with http:// or https:// and name a host."),
+        re.escape(
+            "A --header name must be made of letters, digits and the characters "
+            "!#$%&'*+-.^_`|~ before the first colon; check it and try again."
+        ),
+        re.escape(
+            "A --header value must not contain control characters such as a line break; "
+            "check it and try again."
+        ),
+        rf"No answer from {_LABEL} within {_SECONDS}s; {re.escape(_STREAMABLE)}",
+        rf"No answer from {_LABEL}; {re.escape(_STREAMABLE)}",
+        rf"Could not connect to {_LABEL}; check the URL and that the server is reachable\.",
+        rf"{_START} redirected to a different address; pass the server's final URL to --url\.",
+        rf"{_START} refused the request \(HTTP {_STATUS}\); pass credentials with "
+        rf"--header \"Name: value\"\.",
+        rf"{_START} answered HTTP {_STATUS}; check that the URL is the server's MCP endpoint\.",
+        rf"{_START} did not complete the MCP handshake; check that the URL is a streamable "
+        r"HTTP MCP endpoint\.",
+        r"The server completed the handshake but tools/list failed \(error -?[0-9]{1,10}\); "
+        r"check the server's tools/list handler\.",
+        r"The server kept returning more pages after [0-9]{1,4} pages of tools; "
+        r"check that it ends its tools/list pagination\.",
+    )
+)
+# The one message that carries server-chosen property names in parentheses: keep the fixed part.
+_INVALID_RESULT = re.compile(
+    r"The server completed the handshake but its tools/list result is not valid "
+    r"\(.*\); check the server's tool definitions\.",
+    re.DOTALL,
+)
+INVALID_RESULT_SENTENCE = (
+    "The server completed the handshake but its tools/list result is not valid; "
+    "check the server's tool definitions."
+)
+_PREFIX = "vetlayer: "
+
+
+def safe_error(stderr: str) -> str:
+    """The CLI's message without its "vetlayer: " prefix if it is one we know is safe to show,
+    else the generic sentence. Server text never gets through."""
+    text = stderr.strip()
+    if not text.startswith(_PREFIX):
         return COULD_NOT_RUN
-    text = "".join(c for c in line[len(prefix) :] if c.isprintable()).strip()
-    return text[:_MAX_ERROR_CHARS] or COULD_NOT_RUN
+    text = text[len(_PREFIX) :]
+    if _INVALID_RESULT.fullmatch(text):
+        return INVALID_RESULT_SENTENCE
+    if any(pattern.fullmatch(text) for pattern in _ALLOWED):
+        return text
+    return COULD_NOT_RUN
 
 
 def run_lint_in_process(request: _Request) -> dict[str, Any]:
@@ -216,7 +269,7 @@ def run_lint_in_process(request: _Request) -> dict[str, Any]:
         if request.header is not None and echoes_header_value(report, request.header[1]):
             return {"ok": False, "error": ECHOED_HEADER}
         return {"ok": True, "report": report}
-    error = _error_text(err.getvalue()) if code == 2 else COULD_NOT_RUN
+    error = safe_error(err.getvalue()) if code == 2 else COULD_NOT_RUN
     if request.header is not None and error_repeats_header(error, request.header[1]):
         error = COULD_NOT_RUN
     return {"ok": False, "error": error}
