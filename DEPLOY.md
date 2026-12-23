@@ -86,7 +86,15 @@ If the second does NOT print `429`, a visitor can choose their own address, and 
 
 ## 8. Enable a badge for a host
 
-Badges are opt-in. Add the host name to the `VETLAYER_SITE_BADGE_HOSTS` line in `fly.toml` (names separated by commas or spaces, no port, path or `https://`), then deploy again with the commands in section 5. A bad entry stops the site at startup with a message naming it, so the new release does not come up; read `fly logs` for the entry it names and fix the line. A badge may take up to an hour to change, because every badge answer is cached for an hour.
+Badges are opt-in. Add the host name to the `VETLAYER_SITE_BADGE_HOSTS` line in `fly.toml` (names separated by commas or spaces, no port, path or `https://`), check the line (below), then deploy again with the commands in section 5. A badge may take up to an hour to change, because every badge answer is cached for an hour.
+
+A bad entry stops the site at startup. With one machine and one volume, a release that fails at startup should be expected to take the live site down until a good release is deployed: Fly replaces the single machine and has nothing else to serve. This is expected from how Fly replaces a single machine; it was not tested. So check the value before you deploy, with the same text you put in `fly.toml`:
+
+```
+VETLAYER_SITE_BADGE_HOSTS="shop.example" uv run python -c "from vetlayer_site.settings import Settings; print(Settings.from_env().badge_hosts)"
+```
+
+Expect: `frozenset({'shop.example'})`, the hosts as the site will use them (lower case, an IPv6 address without brackets). A bad value, for example `shop.example:8443`, ends with a traceback whose last line names the entry, such as `ValueError: VETLAYER_SITE_BADGE_HOSTS: 'shop.example:8443' is not a bare host name or IP address (no scheme, port, path or user name)`, and the command exits with status 1. Do not deploy until it prints the set you meant.
 
 ## 9. Later
 
