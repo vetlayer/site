@@ -97,3 +97,20 @@ def test_readme_says_what_the_header_echo_check_does_not_catch():
     assert "a decoded `Basic` value" in readme
     assert "4 to 7 characters is matched only whole" in readme
     assert "contains part of the header value" in readme
+
+
+def test_readme_describes_the_opt_in_badge_and_makes_no_claim_that_is_no_longer_true():
+    readme = (ROOT / "README.md").read_text()
+    for needle in (
+        "opt-in",
+        "`vetlayer: not enabled`",
+        "`vetlayer: not linted`",
+        "never counts",
+        "no command yet that stores a scanner or an owner report",
+        "up to an hour",
+        "`visitor`, `scanner` or `owner`",
+    ):
+        assert needle in readme, needle
+    assert "anyone can change what its badge shows" not in readme
+    assert "tells anyone who asks for a host" not in readme
+    assert "shows to anyone who asks" not in readme

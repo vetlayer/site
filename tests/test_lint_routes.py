@@ -1155,10 +1155,10 @@ def test_the_health_check_threads_are_shut_down_with_the_app(content_dir, data_d
     assert app.state.health_pool._shutdown is True
 
 
-def test_report_page_says_the_count_is_also_on_the_public_badge(make):
+def test_report_page_says_badges_are_per_host_on_request_and_this_report_changes_none(make):
     _, client = make()
     html = client.get(f"/lint/{report_id(lint(client))}").text
-    note = "The number of critical findings is also shown on this host&#39;s public badge."
-    assert html.count(note) == 1 or html.count(note.replace("&#39;", "'")) == 1
-    assert html.index("Anyone with this link can open it.") < html.index("public badge")
+    note = "Badges are enabled per host, on request; this report does not change any badge."
+    assert html.count(f"Anyone with this link can open it. {note}</p>") == 1
+    assert "public badge" not in html
     assert html.count("7 days") == 1
