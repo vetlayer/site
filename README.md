@@ -35,18 +35,18 @@ A header value (`Authorization` or `X-API-Key` only) is used for that one run. I
 
 ## The badge
 
-`GET /badge/<host>.svg` is a small SVG for a host that was checked, for example `https://vetlayer.dev/badge/shop.example.svg` for the invented host `shop.example`. It reads `vetlayer: 3 critical` (or `0 critical`), or `vetlayer: not linted` when there is no check under 7 days old. The number is the count of critical findings in the most recent report stored for that host. The host is the bare name or IP address, with no port, path or user name; it is spelled as `/lint` stores it (lower case, an IPv6 address with or without brackets). The picture is made in the site's code, with no font, image or service behind it. It is sent with `Cache-Control: public, max-age=3600`, so a badge can be up to an hour behind.
+`GET /badge/<host>.svg` is a small SVG for a host, for example `https://vetlayer.dev/badge/shop.example.svg` for the invented host `shop.example`. It reads `vetlayer: 3 critical` (or `0 critical`), or `vetlayer: not linted` when no report from the last 7 days is stored for the host (there was no check, or the check failed, or its report was too large to keep or was removed by the size cap). The number is the count of critical findings in the most recent report stored for that host. The host is the bare name or IP address, with no port, path or user name; it is spelled as `/lint` stores it (lower case, an IPv6 address with or without brackets). The picture is made in the site's code, with no font, image or service behind it. It is sent with `Cache-Control: public, max-age=3600`, so a badge can be up to an hour behind.
 
 - The host is shared by all paths and ports on it: the badge is for the most recent check of any of them.
 - Anyone can check any public server, so anyone can change what its badge shows by linting it again.
-- The badge tells anyone who asks for a host whether it was checked in the last 7 days and how many critical findings it had. The report itself stays behind its random link.
+- The badge tells anyone who asks for a host whether a report from the last 7 days is stored for it and how many critical findings it had. The report itself stays behind its random link.
 - A badge request never looks the host up, never connects to it and never starts a lint.
 
 ## Data kept
 
 `data/site.db` (SQLite) holds two tables. Nothing about a visitor is kept except an email address they choose to give: no IP address, no URL (its path can hold a key), no header and not even the header name.
 
-- `reports`: a random id, the host name of the checked server, the time, the number of critical findings and the report as compressed JSON. A report is kept for up to 7 days (until its creation time plus 7 days at the latest; the size cap can remove it sooner) and is never served after that. Expired reports are deleted at startup, on every insert and once an hour. A single report is capped at 64 KiB compressed (a large real one is about 16 KiB); a bigger one is not stored. Anyone with the link can open it; the report is not listed anywhere and is marked `noindex`. The host name and the critical count are also what the badge (below) shows to anyone who asks for that host.
+- `reports`: a random id, the host name of the checked server, the time, the number of critical findings and the report as compressed JSON. A report is kept for up to 7 days (until its creation time plus 7 days at the latest; the size cap can remove it sooner) and is never served after that. Expired reports are deleted at startup, on every insert and once an hour. A single report is capped at 64 KiB compressed (a large real one is about 16 KiB); a bigger one is not stored. Anyone with the link can open it; the report is not listed anywhere and is marked `noindex`. The host name and the critical count are also what the badge (above) shows to anyone who asks for that host.
 - `updates`: an email address, a host name and the time, only when a visitor submits the form on a report page. They are kept until the maintainer deletes them.
 
 ## Deploy
