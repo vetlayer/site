@@ -114,3 +114,9 @@ def test_readme_describes_the_opt_in_badge_and_makes_no_claim_that_is_no_longer_
     assert "anyone can change what its badge shows" not in readme
     assert "tells anyone who asks for a host" not in readme
     assert "shows to anyone who asks" not in readme
+
+
+def test_readme_says_the_size_cap_deletes_visitor_reports_first():
+    readme = (ROOT / "README.md").read_text()
+    assert readme.count("visitor reports first, oldest first") == 1
+    assert "visitor reports are deleted first, oldest first" in readme

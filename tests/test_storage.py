@@ -539,3 +539,52 @@ def test_the_source_column_is_added_to_an_old_file_and_its_rows_become_visitor(t
 def test_a_new_database_has_the_same_columns_as_a_migrated_one(store):
     cols = [r[1] for r in store._db.execute("pragma table_info(reports)")]
     assert cols == ["id", "host", "created", "critical", "report", "source"]
+
+
+# ---------------------------------------------------------------- the size cap: visitors go first
+
+
+def noisy(n=1500):
+    return '{"x": "' + os.urandom(n).hex() + '"}'  # does not compress much
+
+
+def test_the_size_cap_deletes_visitor_reports_first_and_keeps_an_owner_report(tmp_path, clock):
+    s = Storage(tmp_path / "site.db", clock=clock, max_bytes=9000, max_report_bytes=9000)
+    try:
+        owner = s.put("a.example", 4, noisy(), source="owner")
+        scanner = s.put("a.example", 2, noisy(), source="scanner")
+        for _ in range(30):
+            clock.now += 1
+            s.put("a.example", 0, noisy())  # many later visitor reports
+        assert s.total_bytes() <= 9000
+        assert s.get(owner) is not None and s.get(scanner) is not None
+        assert s.latest_critical("a.example") == 2  # the newer of the two counting reports
+        assert s.count() < 32  # the cap really removed rows
+    finally:
+        s.close()
+
+
+def test_visitor_reports_are_deleted_oldest_first(tmp_path, clock):
+    s = Storage(tmp_path / "site.db", clock=clock, max_bytes=9000, max_report_bytes=9000)
+    try:
+        ids = []
+        for _ in range(12):
+            clock.now += 1
+            ids.append(s.put("a.example", 0, noisy()))
+        gone = [i for i in ids if s.get(i) is None]
+        assert gone and gone == ids[: len(gone)]
+    finally:
+        s.close()
+
+
+def test_when_only_counting_reports_remain_the_oldest_goes(tmp_path, clock):
+    s = Storage(tmp_path / "site.db", clock=clock, max_bytes=5000, max_report_bytes=5000)
+    try:
+        first = s.put("a.example", 1, noisy(), source="owner")
+        clock.now += 1
+        second = s.put("a.example", 2, noisy(), source="owner")
+        clock.now += 1
+        third = s.put("a.example", 3, noisy(), source="owner")
+        assert s.get(first) is None and s.get(second) is not None and s.get(third) is not None
+    finally:
+        s.close()

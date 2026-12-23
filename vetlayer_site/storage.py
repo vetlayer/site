@@ -173,13 +173,18 @@ class Storage:
         return report_id
 
     def _trim(self) -> None:
-        """Delete the oldest reports until the stored bytes fit the cap."""
+        """Delete reports until the stored bytes fit the cap: visitor reports first, oldest first.
+
+        A visitor can store many reports, so they must not push out the reports a badge reads.
+        """
         total = self._db.execute("select coalesce(sum(length(report)), 0) from reports").fetchone()[
             0
         ]
         if total <= self._max_bytes:
             return
-        rows = self._db.execute("select id, length(report) from reports order by created, rowid")
+        rows = self._db.execute(
+            "select id, length(report) from reports order by source <> 'visitor', created, rowid"
+        )
         doomed = []
         for rid, size in rows.fetchall():
             if total <= self._max_bytes:

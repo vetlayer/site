@@ -555,3 +555,15 @@ def test_nothing_in_a_request_can_choose_the_source(make):
     rows = app.state.storage._db.execute("select source from reports").fetchall()
     assert rows == [("visitor",)]
     assert badge_text(client.get("/badge/shop.example.svg")) == "not linted"
+
+
+@pytest.mark.parametrize(
+    "other", ["sub.shop.example", "evilshop.example", "shop.example.evil.example", "hop.example"]
+)
+def test_only_the_exact_host_is_listed_not_a_subdomain_or_a_suffix_match(make, other):
+    app, client = hosts_app(make, "shop.example")
+    for host in ("shop.example", other):
+        app.state.storage.put(host, 3, "{}", source="owner")
+    assert badge_text(client.get("/badge/shop.example.svg")) == "3 critical"
+    r = client.get(f"/badge/{other}.svg")
+    assert r.text == render_not_enabled()
