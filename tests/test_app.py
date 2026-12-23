@@ -9,6 +9,7 @@ from vetlayer_site.settings import Settings
 SECURITY_HEADERS = {
     "content-security-policy": (
         "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; "
+        "font-src 'self'; script-src 'self'; "
         "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     ),
     "x-content-type-options": "nosniff",
@@ -129,3 +130,39 @@ def test_head_answers_200(client, path):
     assert r.status_code == 200
     assert r.content == b""
     assert_security_headers(r)
+
+
+def served_policy(client) -> dict[str, list[str]]:
+    policy = client.get("/healthz").headers["content-security-policy"]
+    directives = {}
+    for part in policy.split(";"):
+        name, *sources = part.split()
+        assert name not in directives, name
+        directives[name] = sources
+    return directives
+
+
+def test_policy_allows_only_the_sites_own_fonts_and_one_script_file(client):
+    policy = served_policy(client)
+    assert policy["font-src"] == ["'self'"]
+    assert policy["script-src"] == ["'self'"]  # no inline, nonce, hash, host, scheme or eval
+    assert policy["default-src"] == ["'none'"]
+    assert set(policy) == {
+        "default-src",
+        "style-src",
+        "img-src",
+        "font-src",
+        "script-src",
+        "form-action",
+        "base-uri",
+        "frame-ancestors",
+    }
+
+
+def test_policy_names_no_host_or_scheme(client):
+    for name, sources in served_policy(client).items():
+        for source in sources:
+            assert source in {"'self'", "'none'", "'unsafe-inline'"}, (name, source)
+            assert "://" not in source and not source.endswith(":") and "*" not in source
+    assert "'unsafe-inline'" not in served_policy(client)["script-src"]
+    assert "'unsafe-eval'" not in str(served_policy(client))
