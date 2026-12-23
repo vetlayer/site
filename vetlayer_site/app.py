@@ -67,7 +67,8 @@ def header_from_form(name: str, value: str) -> tuple[str, str] | None:
         return None
     if name not in ALLOWED_HEADERS:
         raise Refused(HEADER_NAME_REFUSED)
-    if value.strip() == "":
+    value = value.strip(" \t")  # the CLI strips these before sending; so does every check here
+    if value == "":
         raise Refused(HEADER_VALUE_NEEDED)
     if len(value) > MAX_HEADER_VALUE or not all(" " <= c <= "~" for c in value):
         raise Refused(HEADER_VALUE_BAD)

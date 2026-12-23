@@ -31,7 +31,7 @@ All are environment variables; none is required.
 
 `POST /lint` checks the URL (https only, a public host, no credentials in it), then starts a separate child process (`python -I -m vetlayer_site.lint_child`) that runs the real `vetlayer lint --url` and prints one JSON report. The request, including any header value, goes to the child on stdin, never on its command line. The child checks the address of every connection when it is made and refuses anything that is not a public address, so a name that changes its answer cannot send it to a private one. It runs only `tools/list`; it never calls a tool. On Linux it has a memory limit. The parent kills the whole process group at a 10 second deadline or at 1 MiB of output.
 
-A header value (`Authorization` or `X-API-Key` only) is used for that one run. If the server's answer repeats it, the report is thrown away.
+A header value (`Authorization` or `X-API-Key` only) is used for that one run. If the server's answer repeats it, the report is thrown away; this check does not catch a server that already has the value and shows it in another form, such as encoded.
 
 ## Data kept
 

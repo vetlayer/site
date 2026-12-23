@@ -206,6 +206,38 @@ def test_a_server_that_echoes_the_header_gets_no_report():
     assert HEADER_MARKER not in done.stdout + done.stderr
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "Bearer sk-invented-0123456789abcdef ",
+        "Bearer sk-invented-0123456789abcdef\t",
+        "  Bearer sk-invented-0123456789abcdef \t ",
+    ],
+)
+def test_a_header_value_with_spaces_or_tabs_at_the_ends_is_still_caught(value):
+    # The CLI strips them before sending, so the server echoes the stripped text.
+    with BikeServer("echo") as server:
+        out, done = run_child(request_for(server, ("Authorization", value)), script=LOOPBACK)
+    assert out == {"ok": False, "error": lint_child.ECHOED_HEADER}
+    assert "sk-invented" not in done.stdout + done.stderr
+    assert set(server.seen("authorization")) == {value.strip(" \t")}
+
+
+def test_the_child_strips_the_header_value_before_anything_uses_it():
+    req = parse_request(
+        '{"url": "https://a.example/", "host": "a.example", "port": 443,'
+        ' "header": ["Authorization", " \\t Bearer abc \\t"]}'
+    )
+    assert req.header == ("Authorization", "Bearer abc")
+    assert (
+        parse_request(
+            '{"url": "https://a.example/", "host": "a.example", "port": 443,'
+            ' "header": ["Authorization", " \\t "]}'
+        )
+        is None
+    )
+
+
 def test_echo_of_only_the_last_part_of_the_value_is_caught():
     with BikeServer("echo") as server:
         # the server echoes the whole value; the check looks for the last part too
@@ -228,6 +260,41 @@ def test_echo_of_only_the_last_part_of_the_value_is_caught():
 )
 def test_echo_detection_rules(value, text, expected):
     assert echoes_header_value({"a": [{"b": text}]}, value) is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "expected"),
+    [
+        # trailing whitespace on the value never hides it
+        ("Bearer abcdefgh12345 ", "name Bearer abcdefgh12345", True),
+        ("abcdefgh12345\t", "abcdefgh12345", True),
+        ("Bearer s1 ", "x Bearer s1", True),  # last part too short: only the stripped whole counts
+        # the renderer drops non-printable characters, so a token split by one still shows
+        ("sk-invented-0123456789", "sk-invented-\x010123456789", True),
+        ("sk-invented-0123456789", "sk-inv\x00ented-0123\x1b456789", True),
+        ("Bearer abcdefgh", "abc\x01defgh", True),
+        ("sk-invented-0123456789", "sk-invented-0123456788", False),
+        # a rule can cut a name inside a message, leaving only the first 40 characters
+        ("k" * 50, "tool " + "k" * 40 + "...", True),
+        ("k" * 50, "tool " + "k" * 39 + "...", False),
+        ("Bearer " + "k" * 50, "x " + "k" * 40, True),
+        # 40 is the rule only for needles longer than 40
+        ("k" * 40, "k" * 39, False),
+        # the last whitespace-separated part, whatever the whitespace
+        ("Bearer\tabcdefgh", "abcdefgh", True),
+    ],
+)
+def test_echo_detection_extended_rules(value, text, expected):
+    assert echoes_header_value([text], value) is expected
+
+
+def test_the_error_text_uses_the_same_check():
+    assert lint_child.error_repeats_header(
+        "No answer from tok\x01en-value-12345", "token-value-12345"
+    )
+    assert not lint_child.error_repeats_header(
+        "No answer from https://a.example", "token-value-12345"
+    )
 
 
 def test_echo_detection_looks_at_keys_and_nested_values():

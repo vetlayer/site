@@ -165,7 +165,7 @@ def test_bad_urls_are_400_pages_that_never_echo_the_url(make, url):
         ("Authorization", "x" * 4097),
         ("Authorization", f"Bearer {HEADER_MARKER}\r\nX-Evil: 1"),
         ("Authorization", f"{HEADER_MARKER}\n"),
-        ("Authorization", f"{HEADER_MARKER}\t"),
+        ("Authorization", f"{HEADER_MARKER}\tinner"),
         ("Authorization", f"{HEADER_MARKER}\x00"),
         ("Authorization", f"{HEADER_MARKER}\x7f"),
         ("Authorization", f"{HEADER_MARKER}\u00e9"),
@@ -178,6 +178,15 @@ def test_bad_headers_are_400_and_the_value_is_never_echoed(make, name, value):
     assert r.status_code == 400
     assert HEADER_MARKER not in r.text and "Cookie" not in r.text
     assert "Evil" not in r.text
+
+
+@pytest.mark.parametrize(
+    "value", ["tok-value-12345  ", "\ttok-value-12345", " \t tok-value-12345\t "]
+)
+def test_header_value_spaces_and_tabs_at_the_ends_are_stripped(value):
+    from vetlayer_site.app import header_from_form
+
+    assert header_from_form("Authorization", value) == ("Authorization", "tok-value-12345")
 
 
 def test_header_checks_run_before_a_slot_or_the_limiter_is_used(make, tmp_path):

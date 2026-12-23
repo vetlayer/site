@@ -90,7 +90,9 @@ def parse_request(raw: str) -> _Request | None:
             and header[1]
         ):
             return None
-        header = (header[0], header[1])
+        header = (header[0], header[1].strip(" \t"))  # as the CLI will send it
+        if not header[1]:
+            return None
     timeout = data.get("timeout_s", LINT_TIMEOUT_S)
     if isinstance(timeout, bool) or not isinstance(timeout, int | float) or not 0 < timeout:
         return None
@@ -148,14 +150,40 @@ def _strings(value: Any):
             yield from _strings(item)
 
 
+_PREFIX_LENGTH = 40
+_MIN_PART = 8
+
+
+def _printable(text: str) -> str:
+    """The text as the renderer shows it: non-printable characters dropped."""
+    return "".join(c for c in text if c.isprintable())
+
+
 def echoes_header_value(texts: Any, value: str) -> bool:
-    """True if the value, or its last space-separated part when that has 8+ characters, occurs
-    in any of the strings."""
+    """True if the header value appears in any string of `texts`.
+
+    Needles: the value with its end spaces and tabs stripped (the CLI strips them before it
+    sends, so that is what a server can echo), its last whitespace-separated part when that has
+    8 or more characters, and the first 40 characters of any needle longer than 40 (a rule can cut
+    a name inside a message). Every string is searched as it is and with its non-printable
+    characters removed, because the renderer drops them: `tok\\x01en` shows the token.
+    """
+    value = value.strip(" \t")
     needles = {value}
-    last = value.rsplit(" ", 1)[-1]
-    if len(last) >= 8:
-        needles.add(last)
-    return any(needle in text for text in _strings(texts) for needle in needles)
+    parts = value.split()
+    if parts and len(parts[-1]) >= _MIN_PART:
+        needles.add(parts[-1])
+    needles |= {n[:_PREFIX_LENGTH] for n in needles if len(n) > _PREFIX_LENGTH}
+    needles.discard("")
+    for text in _strings(texts):
+        for variant in (text, _printable(text)):
+            if any(needle in variant for needle in needles):
+                return True
+    return False
+
+
+def error_repeats_header(error: str, value: str) -> bool:
+    return echoes_header_value([error], value)
 
 
 def _error_text(stderr: str) -> str:
@@ -189,7 +217,7 @@ def run_lint_in_process(request: _Request) -> dict[str, Any]:
             return {"ok": False, "error": ECHOED_HEADER}
         return {"ok": True, "report": report}
     error = _error_text(err.getvalue()) if code == 2 else COULD_NOT_RUN
-    if request.header is not None and request.header[1] in error:
+    if request.header is not None and error_repeats_header(error, request.header[1]):
         error = COULD_NOT_RUN
     return {"ok": False, "error": error}
 
