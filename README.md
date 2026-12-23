@@ -40,6 +40,10 @@ A header value (`Authorization` or `X-API-Key` only) is used for that one run. I
 - `reports`: a random id, the host name of the checked server, the time, the number of critical findings and the report as compressed JSON. A report is kept for up to 7 days (until its creation time plus 7 days at the latest; the size cap can remove it sooner) and is never served after that. Expired reports are deleted at startup, on every insert and once an hour. A single report is capped at 64 KiB compressed (a large real one is about 16 KiB); a bigger one is not stored. Anyone with the link can open it; it is not listed anywhere and is marked `noindex`.
 - `updates`: an email address, a host name and the time, only when a visitor submits the form on a report page. They are kept until the maintainer deletes them.
 
+## Deploy
+
+See `DEPLOY.md` (Fly.io, one machine, for the maintainer).
+
 ## Test it
 
 ```

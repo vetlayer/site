@@ -103,3 +103,31 @@ def test_fly_toml_runs_exactly_one_machine_that_never_stops():
     assert service["min_machines_running"] == 1
     assert service["force_https"] is True
     assert len(_fly()["mounts"]) == 1  # one volume belongs to one machine
+
+
+def test_deploy_guide_names_every_command_and_the_one_machine_rule():
+    guide = _read("DEPLOY.md")
+    for command in (
+        "fly auth login",
+        "fly launch --copy-config --no-deploy --ha=false --name vetlayer-site --region sjc",
+        "fly volumes create data --size 1 --region sjc",
+        "fly secrets set",
+        "fly deploy --ha=false",
+        "fly scale count 1",
+        "fly status",
+        "fly certs add vetlayer.dev",
+        "fly certs check vetlayer.dev",
+        "fly scale count 0",
+        "fly releases",
+        "fly logs",
+        "fly ssh console",
+        "/healthz",
+        "/rules#r9",
+        "Fly-Client-IP",
+        "429",
+        "grey cloud",
+        "not tested",
+    ):
+        assert command in guide, command
+    assert guide.count("fly deploy --ha=false") >= 2  # first deploy and update
+    assert re.search(r"app = \"vetlayer-site\"", _read("fly.toml"))  # the name the guide uses
