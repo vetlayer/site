@@ -582,7 +582,7 @@ def test_the_database_holds_no_ip_and_no_url_path(make, data_dir):
         for needle in (PATH_MARKER, "secretquery", PEER, "/mcp", "https://"):
             assert needle.encode() not in blob, (path.name, needle)
     cols = [r[1] for r in app.state.storage._db.execute("pragma table_info(reports)")]
-    assert cols == ["id", "host", "created", "critical", "report"]
+    assert cols == ["id", "host", "created", "critical", "report", "source"]
 
 
 def test_the_site_logs_nothing_for_a_lint_and_an_update(make, caplog, capfd):

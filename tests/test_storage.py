@@ -176,7 +176,7 @@ def test_the_report_is_stored_compressed(tmp_path, clock):
 
 def test_tables_hold_only_the_documented_columns(store):
     cols = lambda t: [r[1] for r in store._db.execute(f"pragma table_info({t})")]  # noqa: E731
-    assert cols("reports") == ["id", "host", "created", "critical", "report"]
+    assert cols("reports") == ["id", "host", "created", "critical", "report", "source"]
     assert cols("updates") == ["email", "host", "created"]
     tables = {r[0] for r in store._db.execute("select name from sqlite_master where type='table'")}
     assert tables == {"reports", "updates"}
@@ -350,29 +350,29 @@ def test_latest_critical_is_none_for_an_unknown_host(store):
 
 
 def test_latest_critical_is_the_newest_report_of_that_host_only(store, clock):
-    store.put("a.example", 5, REPORT)
+    store.put("a.example", 5, REPORT, source="owner")
     clock.now += 10
-    store.put("b.example", 9, REPORT)
+    store.put("b.example", 9, REPORT, source="owner")
     clock.now += 10
-    store.put("a.example", 2, REPORT)
+    store.put("a.example", 2, REPORT, source="owner")
     assert store.latest_critical("a.example") == 2
     assert store.latest_critical("b.example") == 9
 
 
 def test_latest_critical_zero_is_zero_not_none(store):
-    store.put("a.example", 0, REPORT)
+    store.put("a.example", 0, REPORT, source="owner")
     assert store.latest_critical("a.example") == 0
 
 
 def test_latest_critical_same_second_later_insert_wins(store):
-    store.put("a.example", 1, REPORT)
-    store.put("a.example", 4, REPORT)
-    store.put("a.example", 3, REPORT)
+    store.put("a.example", 1, REPORT, source="owner")
+    store.put("a.example", 4, REPORT, source="owner")
+    store.put("a.example", 3, REPORT, source="owner")
     assert store.latest_critical("a.example") == 3
 
 
 def test_latest_critical_ignores_an_expired_row_before_the_purge_runs(store, clock):
-    store.put("a.example", 7, REPORT)
+    store.put("a.example", 7, REPORT, source="owner")
     clock.now += TTL_SECONDS - 1
     assert store.latest_critical("a.example") == 7
     clock.now += 1  # exactly 7 days: gone, as for get()
@@ -381,15 +381,15 @@ def test_latest_critical_ignores_an_expired_row_before_the_purge_runs(store, clo
 
 
 def test_latest_critical_falls_back_to_none_not_to_an_older_expired_report(store, clock):
-    store.put("a.example", 7, REPORT)
+    store.put("a.example", 7, REPORT, source="owner")
     clock.now += TTL_SECONDS - 5
-    store.put("a.example", 1, REPORT)
+    store.put("a.example", 1, REPORT, source="owner")
     clock.now += 4  # the first is expired, the second is not
     assert store.latest_critical("a.example") == 1
 
 
 def test_latest_critical_does_not_read_the_report_blob(store, tmp_path):
-    store.put("a.example", 3, REPORT)
+    store.put("a.example", 3, REPORT, source="owner")
     store._db.execute("update reports set report = x'00ff'")  # not valid zlib
     assert store.latest_critical("a.example") == 3
 
@@ -409,7 +409,7 @@ def real_plan(store):
 
 
 def test_the_real_query_uses_the_host_created_index_with_no_sort(store):
-    store.put("a.example", 1, REPORT)
+    store.put("a.example", 1, REPORT, source="owner")
     plan = real_plan(store)
     assert "reports_host_created" in plan and "host=?" in plan and "created>?" in plan, plan
     assert "TEMP B-TREE" not in plan, plan
@@ -417,9 +417,9 @@ def test_the_real_query_uses_the_host_created_index_with_no_sort(store):
 
 def test_the_clock_stepping_back_the_newer_created_wins_over_the_later_rowid(store, clock):
     clock.now = 2_000_000.0
-    store.put("a.example", 5, REPORT)
+    store.put("a.example", 5, REPORT, source="owner")
     clock.now = 1_999_000.0  # stepped back: this row is inserted later but is older
-    store.put("a.example", 9, REPORT)
+    store.put("a.example", 9, REPORT, source="owner")
     assert store.latest_critical("a.example") == 5
 
 
@@ -445,6 +445,97 @@ def test_an_existing_database_file_without_the_index_gets_it(tmp_path, clock):
     try:
         names = {r[1] for r in s._db.execute("pragma index_list(reports)")}
         assert "reports_host_created" in names
+        assert s.latest_critical("a.example") is None  # a migrated row is a visitor row
+        assert s._db.execute("select source from reports").fetchall() == [("visitor",)]
+        s._db.execute("update reports set source = 'owner'")
         assert s.latest_critical("a.example") == 6
     finally:
         s.close()
+
+
+# ---------------------------------------------------------------- the source of a report
+
+
+@pytest.mark.parametrize(
+    "bad", ["", "Owner", "owner ", "admin", "visitor;", "scanner,owner", "not visitor", None, 1]
+)
+def test_put_refuses_any_source_but_the_three(store, bad):
+    with pytest.raises(ValueError):
+        store.put("a.example", 1, REPORT, source=bad)
+    assert store.count() == 0
+
+
+def test_put_defaults_to_visitor_and_keeps_the_source(store):
+    store.put("a.example", 1, REPORT)
+    store.put("a.example", 1, REPORT, source="scanner")
+    store.put("a.example", 1, REPORT, source="owner")
+    rows = store._db.execute("select source from reports order by rowid").fetchall()
+    assert rows == [("visitor",), ("scanner",), ("owner",)]
+
+
+def test_visitor_reports_never_count(store, clock):
+    store.put("a.example", 9, REPORT)
+    assert store.latest_critical("a.example") is None
+
+
+@pytest.mark.parametrize("source", ["scanner", "owner"])
+def test_scanner_and_owner_reports_count(store, source):
+    store.put("a.example", 4, REPORT, source=source)
+    assert store.latest_critical("a.example") == 4
+
+
+def test_a_newer_visitor_report_does_not_hide_an_older_counting_one(store, clock):
+    store.put("a.example", 5, REPORT, source="owner")
+    clock.now += 10
+    store.put("a.example", 9, REPORT)  # visitor
+    clock.now += 10
+    store.put("a.example", 7, REPORT, source="scanner")
+    clock.now += 10
+    store.put("a.example", 0, REPORT)  # visitor
+    assert store.latest_critical("a.example") == 7
+
+
+def test_the_query_names_the_sources_it_counts(store):
+    statements = []
+    store._db.set_trace_callback(statements.append)
+    store.latest_critical("a.example")
+    store._db.set_trace_callback(None)
+    select = [s for s in statements if s.lstrip().lower().startswith("select")][0]
+    assert "source in ('scanner', 'owner')" in select
+    assert "visitor" not in select and "<>" not in select and "!=" not in select
+
+
+def test_the_source_column_is_added_to_an_old_file_and_its_rows_become_visitor(tmp_path, clock):
+    path = tmp_path / "site.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        create table reports (id text primary key, host text not null, created integer not null,
+            critical integer not null, report blob not null);
+        create table updates (email text not null, host text not null, created integer not null,
+            unique (email, host));
+        """
+    )
+    for n in range(3):
+        old.execute(
+            "insert into reports values (?, 'a.example', ?, ?, ?)",
+            (f"id{n}", int(clock.now) + n, n, zlib.compress(b"{}")),
+        )
+    old.commit()
+    old.close()
+    for _ in range(2):  # opening it again changes nothing
+        s = Storage(path, clock=clock)
+        try:
+            cols = [r[1] for r in s._db.execute("pragma table_info(reports)")]
+            assert cols == ["id", "host", "created", "critical", "report", "source"]
+            sources = s._db.execute("select source from reports").fetchall()
+            assert sources == [("visitor",)] * 3
+            assert s.count() == 3
+            assert s.latest_critical("a.example") is None
+        finally:
+            s.close()
+
+
+def test_a_new_database_has_the_same_columns_as_a_migrated_one(store):
+    cols = [r[1] for r in store._db.execute("pragma table_info(reports)")]
+    assert cols == ["id", "host", "created", "critical", "report", "source"]

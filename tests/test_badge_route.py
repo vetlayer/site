@@ -143,18 +143,18 @@ def test_not_linted_when_nothing_is_stored(client):
 
 def test_a_stored_count_is_shown(make):
     app, client = make()
-    app.state.storage.put("shop.example", 3, "{}")
+    app.state.storage.put("shop.example", 3, "{}", source="owner")
     r = client.get("/badge/shop.example.svg")
     assert r.status_code == 200
     assert r.text == render_badge(3)
     assert badge_text(r) == "3 critical"
-    app.state.storage.put("clean.example", 0, "{}")
+    app.state.storage.put("clean.example", 0, "{}", source="owner")
     assert badge_text(client.get("/badge/clean.example.svg")) == "0 critical"
 
 
 def test_headers_on_every_200_including_not_linted(make):
     app, client = make()
-    app.state.storage.put("shop.example", 3, "{}")
+    app.state.storage.put("shop.example", 3, "{}", source="owner")
     for host in ("shop.example", "never.example"):
         r = client.get(f"/badge/{host}.svg")
         assert r.status_code == 200
@@ -167,7 +167,7 @@ def test_headers_on_every_200_including_not_linted(make):
 
 def test_head_has_the_same_headers_and_no_body(make):
     app, client = make()
-    app.state.storage.put("shop.example", 3, "{}")
+    app.state.storage.put("shop.example", 3, "{}", source="owner")
     get = client.get("/badge/shop.example.svg")
     head = client.head("/badge/shop.example.svg")
     assert head.status_code == 200
@@ -179,7 +179,7 @@ def test_head_has_the_same_headers_and_no_body(make):
 
 def test_a_host_whose_name_ends_in_svg_works(make):
     app, client = make()
-    app.state.storage.put("cdn.svg", 4, "{}")
+    app.state.storage.put("cdn.svg", 4, "{}", source="owner")
     assert badge_text(client.get("/badge/cdn.svg.svg")) == "4 critical"
     # without the extra .svg the name is just "cdn"
     assert badge_text(client.get("/badge/cdn.svg")) == "not linted"
@@ -188,10 +188,18 @@ def test_a_host_whose_name_ends_in_svg_works(make):
 # ---------------------------------------------------------------- the host is normalised as /lint stores it
 
 
+def own_all(app):
+    """Mark every stored report as the owner's: a visitor's report never counts on a badge."""
+    with app.state.storage._locked():
+        app.state.storage._db.execute("update reports set source = 'owner'")
+
+
 def lint_host(client, url):
     r = client.post("/lint", data={"url": url})
     assert r.status_code == 303, r.text[:200]
-    return client.app.state.storage.get(r.headers["location"].rsplit("/", 1)[1]).host
+    host = client.app.state.storage.get(r.headers["location"].rsplit("/", 1)[1]).host
+    own_all(client.app)
+    return host
 
 
 @pytest.mark.parametrize(
@@ -232,7 +240,7 @@ def test_the_badge_finds_what_lint_stored_whatever_the_spelling(make, url, store
 
 def test_an_ipv6_literal_is_not_confused_with_a_port(make):
     app, client = make()
-    app.state.storage.put("2001:db8::1", 2, "{}")
+    app.state.storage.put("2001:db8::1", 2, "{}", source="owner")
     assert badge_text(client.get("/badge/2001:db8::1.svg")) == "2 critical"
     assert client.get("/badge/2001:db8::1:443.svg").status_code == 200  # another address
     assert badge_text(client.get("/badge/2001:db8::1:443.svg")) == "not linted"
@@ -244,28 +252,29 @@ def test_an_ipv6_literal_is_not_confused_with_a_port(make):
 def test_newest_report_wins_and_the_later_insert_wins_a_tie(make, clocks):
     app, client = make()
     store = app.state.storage
-    store.put("shop.example", 5, "{}")
+    store.put("shop.example", 5, "{}", source="owner")
     clocks.advance(60)
-    store.put("shop.example", 1, "{}")
+    store.put("shop.example", 1, "{}", source="owner")
     assert badge_text(client.get("/badge/shop.example.svg")) == "1 critical"
-    store.put("shop.example", 8, "{}")  # same second
+    store.put("shop.example", 8, "{}", source="owner")  # same second
     assert badge_text(client.get("/badge/shop.example.svg")) == "8 critical"
 
 
 def test_the_badge_is_for_any_path_or_port_of_the_host(make, clocks):
     app, client = make()
-    app.state.storage.put("shop.example", 5, "{}")
+    app.state.storage.put("shop.example", 5, "{}", source="owner")
     assert badge_text(client.get("/badge/shop.example.svg")) == "5 critical"
     clocks.advance(100)
     # a lint of another port and path of the same host (the fake child reports 0 critical)
     assert client.post("/lint", data={"url": "https://shop.example:8443/b"}).status_code == 303
     assert app.state.storage.count() == 2
+    own_all(app)
     assert badge_text(client.get("/badge/shop.example.svg")) == "0 critical"
 
 
 def test_under_7_days_counts_and_7_days_does_not_even_before_the_purge(make, clocks):
     app, client = make()
-    app.state.storage.put("shop.example", 6, "{}")
+    app.state.storage.put("shop.example", 6, "{}", source="owner")
     clocks.advance(TTL_SECONDS - 1)
     assert badge_text(client.get("/badge/shop.example.svg")) == "6 critical"
     clocks.advance(1)
@@ -277,9 +286,9 @@ def test_under_7_days_counts_and_7_days_does_not_even_before_the_purge(make, clo
 
 def test_an_older_report_does_not_come_back_when_the_newer_one_expires(make, clocks):
     app, client = make()
-    app.state.storage.put("shop.example", 6, "{}")
+    app.state.storage.put("shop.example", 6, "{}", source="owner")
     clocks.advance(100)
-    app.state.storage.put("shop.example", 2, "{}")
+    app.state.storage.put("shop.example", 2, "{}", source="owner")
     clocks.advance(TTL_SECONDS - 100)  # the first is 7 days old, the second is not
     assert badge_text(client.get("/badge/shop.example.svg")) == "2 critical"
     clocks.advance(100)
@@ -292,7 +301,7 @@ def test_an_older_report_does_not_come_back_when_the_newer_one_expires(make, clo
 def test_no_request_text_can_get_into_the_output(make):
     app, client = make()
     marker = "marker7731"
-    app.state.storage.put(f"{marker}.example", 3, "{}")
+    app.state.storage.put(f"{marker}.example", 3, "{}", source="owner")
     paths = [
         f"/badge/{marker}.example.svg",
         f"/badge/{marker.upper()}.example.svg",
@@ -314,7 +323,7 @@ def test_no_request_text_can_get_into_the_output(make):
 
 def test_a_badge_lookup_never_resolves_connects_or_starts_a_lint(make, monkeypatch):
     app, client = make()
-    app.state.storage.put("shop.example", 1, "{}")
+    app.state.storage.put("shop.example", 1, "{}", source="owner")
 
     def forbidden(*args, **kwargs):
         raise AssertionError("the badge touched the network or started a lint")
@@ -340,7 +349,7 @@ def test_a_locked_database_is_the_503_page_and_not_cached(content_dir, data_dir,
         db_timeout_s=0.2,
     )
     client = TestClient(app, raise_server_exceptions=False)
-    app.state.storage.put("shop.example", 1, "{}")
+    app.state.storage.put("shop.example", 1, "{}", source="owner")
     lock = sqlite3.connect(data_dir / "site.db", isolation_level=None)
     lock.execute("begin exclusive")
     try:
@@ -380,6 +389,7 @@ def test_lint_the_loopback_bike_shop_then_read_its_badge(make, monkeypatch):
         assert r.status_code == 303
     stored = app.state.storage.get(r.headers["location"].rsplit("/", 1)[1])
     assert stored.host == "127.0.0.1"
+    own_all(app)
     badge = client.get("/badge/127.0.0.1.svg")
     assert badge.status_code == 200
     assert badge.text == render_badge(stored.critical)
