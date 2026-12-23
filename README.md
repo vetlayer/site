@@ -35,10 +35,10 @@ A header value (`Authorization` or `X-API-Key` only) is used for that one run. I
 
 ## Data kept
 
-`data/site.db` (SQLite) holds two tables and nothing else about a visitor: no IP address, no URL (its path can hold a key), no header and not even the header name.
+`data/site.db` (SQLite) holds two tables. Nothing about a visitor is kept except an email address they choose to give: no IP address, no URL (its path can hold a key), no header and not even the header name.
 
-- `reports`: a random id, the host name of the checked server, the time, the number of critical findings and the report as compressed JSON. A report is served for 7 days and then deleted (at startup, on every insert and once an hour). Anyone with the link can open it; it is not listed anywhere and is marked `noindex`.
-- `updates`: an email address and a host name, only when a visitor submits the form on a report page. They are kept until the maintainer deletes them.
+- `reports`: a random id, the host name of the checked server, the time, the number of critical findings and the report as compressed JSON. A report is kept for up to 7 days (until its creation time plus 7 days at the latest; the size cap can remove it sooner) and is never served after that. Expired reports are deleted at startup, on every insert and once an hour. A single report is capped at 64 KiB compressed (a large real one is about 16 KiB); a bigger one is not stored. Anyone with the link can open it; it is not listed anywhere and is marked `noindex`.
+- `updates`: an email address, a host name and the time, only when a visitor submits the form on a report page. They are kept until the maintainer deletes them.
 
 ## Test it
 

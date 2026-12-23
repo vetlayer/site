@@ -105,3 +105,6 @@ elif mode == "count-crash":
     with open(pidfile, "a") as f:
         f.write("run\n")
     os._exit(3)
+elif mode == "bigname":
+    big = dict(REPORT, server=os.urandom(480_000).hex())
+    say({"ok": True, "report": big})

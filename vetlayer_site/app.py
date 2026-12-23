@@ -23,7 +23,7 @@ from vetlayer_site.limiter import SlidingWindowLimiter, client_key
 from vetlayer_site.runner import BUSY, DEFAULT_COMMAND, RunError, RunSlots, run_lint
 from vetlayer_site.security import SECURITY_HEADERS, SecurityHeadersMiddleware
 from vetlayer_site.settings import Settings
-from vetlayer_site.storage import Storage, valid_email
+from vetlayer_site.storage import ReportTooLarge, Storage, valid_email
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -49,6 +49,7 @@ RATE_LIMITED = "You can check one server a minute. Wait {seconds} seconds and tr
 UPDATES_LIMITED = "Please wait {seconds} seconds before sending another address."
 EMAIL_BAD = "Enter an email address such as name@example.com."
 UNEXPECTED = "The server hit an error. Nothing you entered was kept."
+TOO_LARGE_TO_KEEP = "The report is too large to keep, so it was not saved."
 
 
 def make_environment() -> Environment:
@@ -218,7 +219,10 @@ def create_app(
                 return error_page(err.status, text=err.sentence)
         finally:
             app.state.slots.release()
-        report_id = storage.put(target.host, report.summary.critical, report.model_dump_json())
+        try:
+            report_id = storage.put(target.host, report.summary.critical, report.model_dump_json())
+        except ReportTooLarge:
+            return error_page(502, text=TOO_LARGE_TO_KEEP)
         return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
 
     @app.get("/lint/{report_id}")

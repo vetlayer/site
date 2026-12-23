@@ -7,7 +7,9 @@ import pytest
 from vetlayer_site.storage import (
     DAY,
     ID_PATTERN,
+    MAX_REPORT_BYTES,
     TTL_SECONDS,
+    ReportTooLarge,
     Storage,
     valid_email,
 )
@@ -123,7 +125,7 @@ def test_size_cap_deletes_the_oldest_reports_first(tmp_path, clock):
 
 def test_a_single_report_over_the_cap_is_refused(tmp_path, clock):
     store = Storage(tmp_path / "site.db", clock=clock, max_bytes=10)
-    with pytest.raises(ValueError):
+    with pytest.raises(ReportTooLarge):
         store.put("a.example", 0, REPORT)
     assert store.count() == 0
     store.close()
@@ -248,3 +250,45 @@ def test_email_length_limit_is_254():
     ok = local + "@" + "b" * (254 - 65 - 4) + ".com"
     assert len(ok) == 254 and valid_email(ok) is True
     assert valid_email(ok + "c") is False
+
+
+# ---------------------------------------------------------------- one report is capped
+
+
+def noise(n):
+    import os
+
+    return '{"server": "' + os.urandom(n // 2).hex() + '"}'
+
+
+def test_the_report_cap_is_64_kib_compressed():
+    assert MAX_REPORT_BYTES == 64 * 1024
+
+
+def test_a_report_over_the_cap_raises_a_named_error_and_stores_nothing(store):
+    with pytest.raises(ReportTooLarge):
+        store.put("a.example", 0, noise(200_000))
+    assert store.count() == 0
+
+
+def test_a_report_just_under_the_cap_is_stored(tmp_path, clock):
+    s = Storage(tmp_path / "site.db", clock=clock, max_report_bytes=2000)
+    ok = noise(1900)  # hex noise compresses to about half
+    assert len(zlib.compress(ok.encode(), 6)) < 2000
+    assert s.put("a.example", 0, ok)
+    over = noise(5000)
+    with pytest.raises(ReportTooLarge):
+        s.put("a.example", 0, over)
+    s.close()
+
+
+def test_the_cap_is_on_the_compressed_size_not_the_json_size(store):
+    huge_but_compressible = '{"pad": "' + "a" * 5_000_000 + '"}'
+    assert store.put("a.example", 0, huge_but_compressible)
+
+
+def test_a_report_larger_than_the_whole_store_is_the_same_named_error(tmp_path, clock):
+    s = Storage(tmp_path / "site.db", clock=clock, max_bytes=10)
+    with pytest.raises(ReportTooLarge):
+        s.put("a.example", 0, REPORT)
+    s.close()

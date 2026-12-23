@@ -82,7 +82,10 @@ def test_readme_documents_the_settings_the_data_and_the_run_command():
         "VETLAYER_SITE_TRUST_FLY_CLIENT_IP",
     ):
         assert name in readme, name
-    assert "7 days" in readme and "no IP" in readme.replace("**", "")
+    assert "up to 7 days" in readme and "no IP" in readme.replace("**", "")
+    assert "at the latest" in readme and "the time" in readme
+    assert "except an email address they choose to give" in readme
+    assert "kept for 7 days" not in readme
 
 
 def test_readme_says_what_the_header_echo_check_does_not_catch():

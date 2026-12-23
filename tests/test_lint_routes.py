@@ -290,6 +290,17 @@ def test_run_errors_are_html_pages_with_the_fixed_sentence(make, mode, status, s
     assert_security_headers(r)
 
 
+def test_a_report_too_large_to_keep_is_502_with_a_fixed_sentence_and_evicts_nothing(make):
+    app, client = make()
+    keep = report_id(lint(client))
+    app.state.lint_limiter._hits.clear()
+    _, big = make(fake("bigname"))
+    r = lint(big)
+    assert r.status_code == 502
+    assert "too large to keep" in r.text
+    assert app.state.storage.get(keep) is not None
+
+
 def test_a_run_that_times_out_is_504(content_dir, data_dir, clocks):
     app = create_app(
         Settings(content_dir=content_dir, data_dir=data_dir),
@@ -377,10 +388,23 @@ def test_page_has_the_site_header_expiry_note_and_updates_form_exactly_once(make
     assert html.count("<body>") == 1 and html.count("</body>") == 1
     assert html.index("<body>") < html.index('href="/rules"')
     assert html.count('<a href="/">Vetlayer</a>') == 1
-    assert html.count("Anyone with this link can open it") == 1
-    assert html.count("7 days") == 1
     expires = "2023-11-21 22:13 UTC"  # 1_700_000_000 + 7 days
-    assert html.count(expires) == 1
+    assert (
+        html.count(
+            f"This report is kept for up to 7 days, until {expires} at the latest. "
+            "Anyone with this link can open it."
+        )
+        == 1
+    )
+    assert html.count("7 days") == 1
+    assert "kept for 7 days" not in html
+    assert (
+        html.count(
+            "The address is kept with this server's host name and the time you sent it, "
+            "and nothing else."
+        )
+        == 1
+    )
     assert html.count("<form") == 1 and html.count("</form>") == 1
     assert html.index("<form") > html.index("</table>")
     assert html.rindex("</form>") < html.index("</body>")

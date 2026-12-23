@@ -18,6 +18,7 @@ from pathlib import Path
 DAY = 86400
 TTL_SECONDS = 7 * DAY
 DEFAULT_MAX_BYTES = 500 * 1024 * 1024
+MAX_REPORT_BYTES = 64 * 1024  # one report, compressed
 ID_PATTERN = r"[A-Za-z0-9_-]{22}"  # secrets.token_urlsafe(16)
 _ID = re.compile(ID_PATTERN)
 
@@ -37,6 +38,10 @@ create table if not exists updates (
     unique (email, host)
 );
 """
+
+
+class ReportTooLarge(ValueError):
+    """A single report is over the per-report cap (or the whole store's cap)."""
 
 
 @dataclass(frozen=True)
@@ -75,11 +80,13 @@ class Storage:
         *,
         clock: Callable[[], float] = time.time,
         max_bytes: int = DEFAULT_MAX_BYTES,
+        max_report_bytes: int = MAX_REPORT_BYTES,
     ) -> None:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._clock = clock
         self._max_bytes = max_bytes
+        self._max_report_bytes = max_report_bytes
         self._lock = threading.Lock()
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._db.execute("pragma secure_delete = on")
@@ -111,8 +118,8 @@ class Storage:
 
     def put(self, host: str, critical: int, report_json: str) -> str:
         blob = zlib.compress(report_json.encode("utf-8"), 6)
-        if len(blob) > self._max_bytes:
-            raise ValueError("report larger than the whole store")
+        if len(blob) > min(self._max_report_bytes, self._max_bytes):
+            raise ReportTooLarge("report too large to keep")
         report_id = secrets.token_urlsafe(16)
         with self._lock:
             self._purge()
