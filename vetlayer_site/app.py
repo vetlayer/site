@@ -18,9 +18,10 @@ from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException
 from vetlayer.render import Report, to_html
 
+from vetlayer_site.badge import render_badge
 from vetlayer_site.content import load_posts, render_rules
 from vetlayer_site.forms import FormError, read_form
-from vetlayer_site.guards import Refused, parse_target
+from vetlayer_site.guards import Refused, parse_badge_host, parse_target
 from vetlayer_site.limiter import SlidingWindowLimiter, client_key
 from vetlayer_site.runner import BUSY, DEFAULT_COMMAND, RunError, RunSlots, run_lint
 from vetlayer_site.security import SECURITY_HEADERS, SecurityHeadersMiddleware
@@ -293,6 +294,23 @@ def create_app(
         return HTMLResponse(
             html,
             headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"},
+        )
+
+    @app.api_route("/badge/{name}", methods=["GET", "HEAD"])
+    async def badge(name: str) -> Response:
+        # Only a bare host and ".svg": the lookup never resolves or connects to it, and nothing
+        # from the request is put in the picture.
+        if not name.endswith(".svg"):
+            raise HTTPException(status_code=404)
+        try:
+            host = parse_badge_host(name[: -len(".svg")])
+        except Refused:
+            raise HTTPException(status_code=404) from None
+        critical = await db(storage.latest_critical, host)
+        return Response(
+            render_badge(critical),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=3600"},
         )
 
     @app.post("/updates")
