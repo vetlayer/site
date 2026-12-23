@@ -118,9 +118,11 @@ Expect: a Python prompt running as the app user (running it as root could leave 
 
 ```python
 import sqlite3
+
 db = sqlite3.connect("/data/site.db")
 db.execute("select email, host, created from updates order by created").fetchall()
-db.execute("delete from updates where email = 'someone@example.com'"); db.commit()
+db.execute("delete from updates where email = 'someone@example.com'")
+db.commit()
 ```
 
 `created` is a Unix time. Leave with `exit()` and then `exit`.

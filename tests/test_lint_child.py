@@ -656,3 +656,17 @@ def test_run_lint_in_process_checks_the_error_text(monkeypatch):
     monkeypatch.setattr(lint_child, "safe_error", lambda stderr: "Echo " + KEY40[4:30])
     result = lint_child.run_lint_in_process(req)
     assert result == {"ok": False, "error": lint_child.COULD_NOT_RUN}
+
+
+def test_every_site_sentence_fits_the_runner_bound_with_the_longest_origin():
+    from vetlayer_site import runner
+
+    label = "https://" + "h" * 200 + ":65535"
+    groups = {"label": label, "status": "503", "seconds": "9" * 8, "code": "-" + "9" * 10}
+    groups["pages"] = "9999"
+    longest = 0
+    for _, wording in lint_child._SITE_WORDING:
+        text = wording.format(**groups)
+        longest = max(longest, len(text))
+        assert runner._sentence(text) == text, len(text)
+    assert longest > 300  # the case this guards: a bound of 300 refused a real sentence

@@ -2,8 +2,11 @@
 
 The child (`lint_child`) gets its request on stdin, a minimal environment built from nothing, no
 stderr and its own process group. The whole group is killed and reaped when the deadline passes,
-when it prints too much, when the caller is cancelled and when it crashes. What it prints is
-parsed and validated as a `Report`; nothing else it says is trusted.
+when it prints too much and when the caller is cancelled, as long as the child itself is still
+running at that moment. Once the child has exited it has been reaped and its pid may belong to an
+unrelated process, so the group is never signalled then: a process the child started that outlives
+it is not stopped here. The shipped child (`lint_child`) starts no other process. What it prints
+is parsed and validated as a `Report`; nothing else it says is trusted.
 """
 
 import asyncio
@@ -20,7 +23,7 @@ from vetlayer_site.guards import Target
 
 DEFAULT_COMMAND: tuple[str, ...] = (sys.executable, "-I", "-m", "vetlayer_site.lint_child")
 MAX_OUTPUT = 1024 * 1024
-MAX_SENTENCE = 300
+MAX_SENTENCE = 400  # the longest site sentence, with a 200-character host and a port, is 304
 
 TIMEOUT = "The check took too long."
 TOO_MUCH = "The server's answer was too large to check."
