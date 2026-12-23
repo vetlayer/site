@@ -213,15 +213,15 @@ def test_missing_rules_file_fails_at_startup(tmp_path):
         create_app(Settings(content_dir=tmp_path, data_dir=tmp_path / "data"))
 
 
-BADGE_FORM_NOTE = (
-    "The number of critical findings will be shown on this host's public badge for up to 7 days."
-)
+BADGE_FORM_NOTE = "Badges are enabled per host, on request. This check does not change any badge."
 
 
-def test_home_form_says_the_count_goes_on_a_public_badge_before_the_button(client):
+def test_home_form_says_badges_are_per_host_on_request_before_the_button(client):
     html = client.get("/").text
+    assert html.count(f"<p>{BADGE_FORM_NOTE}</p>") == 1
     assert (
-        html.count(BADGE_FORM_NOTE.replace("'", "&#39;")) == 1 or html.count(BADGE_FORM_NOTE) == 1
+        html.index("<form")
+        < html.index(BADGE_FORM_NOTE)
+        < html.index('<button type="submit">Lint this server')
     )
-    note = html.find("public badge")
-    assert html.index("<form") < note < html.index('<button type="submit">Lint this server')
+    assert "public badge" not in html and "shown on this host" not in html

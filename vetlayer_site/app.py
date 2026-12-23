@@ -18,7 +18,7 @@ from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException
 from vetlayer.render import Report, to_html
 
-from vetlayer_site.badge import render_badge
+from vetlayer_site.badge import render_badge, render_not_enabled
 from vetlayer_site.content import load_posts, render_rules
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
@@ -306,11 +306,14 @@ def create_app(
             host = parse_badge_host(name[: -len(".svg")])
         except Refused:
             raise HTTPException(status_code=404) from None
-        critical = await db(storage.latest_critical, host)
+        if host not in settings.badge_hosts:
+            # Badges are opt-in. No database query here: it reveals nothing about the host and
+            # works while the database is locked.
+            svg = render_not_enabled()
+        else:
+            svg = render_badge(await db(storage.latest_critical, host))
         return Response(
-            render_badge(critical),
-            media_type="image/svg+xml",
-            headers={"Cache-Control": "public, max-age=3600"},
+            svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=3600"}
         )
 
     @app.post("/updates")

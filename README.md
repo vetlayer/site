@@ -24,7 +24,8 @@ All are environment variables; none is required.
 | `VETLAYER_SITE_CONTENT_DIR` | `content/` next to the package | Folder with `rules.md` and `posts/`. |
 | `VETLAYER_SITE_DATA_DIR` | `./data` | Where `site.db` lives (gitignored). |
 | `VETLAYER_SITE_MAX_CONCURRENT` | `2` | Lint runs at once; a third visitor gets a 503 straight away. |
-| `VETLAYER_SITE_MAX_STORE_BYTES` | `524288000` (500 MiB) | Cap on stored report bytes; the oldest are deleted first. |
+| `VETLAYER_SITE_MAX_STORE_BYTES` | `524288000` (500 MiB) | Cap on stored report bytes; visitor reports are deleted first, oldest first, then the others, oldest first. |
+| `VETLAYER_SITE_BADGE_HOSTS` | empty | Hosts that have a badge (see The badge), separated by commas or spaces. An invalid entry stops the site at startup. |
 | `VETLAYER_SITE_TRUST_FLY_CLIENT_IP` | off | Set to `1` behind Fly.io so the rate limit uses `Fly-Client-IP`. Leave off anywhere else, because the header can be forged. |
 
 ## How a lint runs
@@ -35,18 +36,23 @@ A header value (`Authorization` or `X-API-Key` only) is used for that one run. I
 
 ## The badge
 
-`GET /badge/<host>.svg` is a small SVG for a host, for example `https://vetlayer.dev/badge/shop.example.svg` for the invented host `shop.example`. It reads `vetlayer: 3 critical` (or `0 critical`), or `vetlayer: not linted` when no report from the last 7 days is stored for the host (there was no check, or the check failed, or its report was too large to keep or was removed by the size cap). The number is the count of critical findings in the most recent report stored for that host. The host is the bare name or IP address, with no port, path or user name; it is spelled as `/lint` stores it (lower case, an IPv6 address with or without brackets). The picture is made in the site's code, with no font, image or service behind it. It is sent with `Cache-Control: public, max-age=3600`, so a badge can be up to an hour behind.
+`GET /badge/<host>.svg` is a small SVG, for example `https://vetlayer.dev/badge/shop.example.svg` for the invented host `shop.example`. Badges are opt-in, per host, on request: only hosts in the `VETLAYER_SITE_BADGE_HOSTS` list (empty by default; the maintainer edits it in `fly.toml` and deploys, see `DEPLOY.md`) have one. The host in the address is the bare name or IP address, with no port, path or user name, spelled as `/lint` stores it (lower case, an IPv6 address with or without brackets). Anything that is not a bare host, or has no `.svg`, is a 404 page.
 
-- The host is shared by all paths and ports on it: the badge is for the most recent check of any of them.
-- Anyone can check any public server, so anyone can change what its badge shows by linting it again.
-- The badge tells anyone who asks for a host whether a report from the last 7 days is stored for it and how many critical findings it had. The report itself stays behind its random link.
-- A badge request never looks the host up, never connects to it and never starts a lint.
+A badge says one of three things:
+
+- `vetlayer: 3 critical` (or `0 critical`): the host is listed, and this is the count of critical findings in its newest stored report that came from the scanner or from a run the owner made, if that report is under 7 days old.
+- `vetlayer: not linted`: the host is listed and no such report is stored. This is also what a listed host shows when only visitors have checked it.
+- `vetlayer: not enabled`: every other host, whether or not anyone has checked it. This answer is made without any database query, so it says nothing about the host and works while the database is locked.
+
+A check made by a visitor through the form never counts and never changes a badge, whatever the host. Reports have a source (`visitor`, `scanner` or `owner`, see below); the form always stores `visitor` and nothing in a request can choose another. The site itself has no command yet that stores a scanner or an owner report, so a listed host shows `not linted` until one exists.
+
+The host is shared by all paths and ports on it, so the badge is for the most recent counting report of any of them. The picture is made in the site's code, with no font, image or service behind it. Every answer, "not enabled" and "not linted" included, is sent with `Cache-Control: public, max-age=3600`, so a badge, and a change to the list, can take up to an hour to show. A badge request never looks the host up, never connects to it and never starts a lint. The report itself stays behind its random link.
 
 ## Data kept
 
 `data/site.db` (SQLite) holds two tables. Nothing about a visitor is kept except an email address they choose to give: no IP address, no URL (its path can hold a key), no header and not even the header name.
 
-- `reports`: a random id, the host name of the checked server, the time, the number of critical findings and the report as compressed JSON. A report is kept for up to 7 days (until its creation time plus 7 days at the latest; the size cap can remove it sooner) and is never served after that. Expired reports are deleted at startup, on every insert and once an hour. A single report is capped at 64 KiB compressed (a large real one is about 16 KiB); a bigger one is not stored. Anyone with the link can open it; the report is not listed anywhere and is marked `noindex`. The host name and the critical count are also what the badge (above) shows to anyone who asks for that host.
+- `reports`: a random id, the host name of the checked server, the time, the number of critical findings, the source (`visitor`, `scanner` or `owner`; a database made before the column existed has all its rows as `visitor`) and the report as compressed JSON. A report is kept for up to 7 days (until its creation time plus 7 days at the latest; the size cap can remove it sooner, visitor reports first, oldest first) and is never served after that. Expired reports are deleted at startup, on every insert and once an hour. A single report is capped at 64 KiB compressed (a large real one is about 16 KiB); a bigger one is not stored. Anyone with the link can open it; the report is not listed anywhere and is marked `noindex`. Only a `scanner` or `owner` report can show on a badge (above); a visitor's report never does, so a visitor's check is never shown to anyone but the person with its link.
 - `updates`: an email address, a host name and the time, only when a visitor submits the form on a report page. They are kept until the maintainer deletes them.
 
 ## Deploy

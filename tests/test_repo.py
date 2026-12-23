@@ -80,6 +80,7 @@ def test_readme_documents_the_settings_the_data_and_the_run_command():
         "VETLAYER_SITE_MAX_CONCURRENT",
         "VETLAYER_SITE_MAX_STORE_BYTES",
         "VETLAYER_SITE_TRUST_FLY_CLIENT_IP",
+        "VETLAYER_SITE_BADGE_HOSTS",
     ):
         assert name in readme, name
     assert "up to 7 days" in readme and "no IP" in readme.replace("**", "")
@@ -96,3 +97,26 @@ def test_readme_says_what_the_header_echo_check_does_not_catch():
     assert "a decoded `Basic` value" in readme
     assert "4 to 7 characters is matched only whole" in readme
     assert "contains part of the header value" in readme
+
+
+def test_readme_describes_the_opt_in_badge_and_makes_no_claim_that_is_no_longer_true():
+    readme = (ROOT / "README.md").read_text()
+    for needle in (
+        "opt-in",
+        "`vetlayer: not enabled`",
+        "`vetlayer: not linted`",
+        "never counts",
+        "no command yet that stores a scanner or an owner report",
+        "up to an hour",
+        "`visitor`, `scanner` or `owner`",
+    ):
+        assert needle in readme, needle
+    assert "anyone can change what its badge shows" not in readme
+    assert "tells anyone who asks for a host" not in readme
+    assert "shows to anyone who asks" not in readme
+
+
+def test_readme_says_the_size_cap_deletes_visitor_reports_first():
+    readme = (ROOT / "README.md").read_text()
+    assert readme.count("visitor reports first, oldest first") == 1
+    assert "visitor reports are deleted first, oldest first" in readme

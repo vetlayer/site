@@ -94,11 +94,18 @@ def test_fly_toml_matches_the_dockerfile_and_the_settings():
     assert fly["mounts"][0]["scheduled_snapshots"] is False
     # the variable name the app reads, and the value it accepts
     env = fly["env"]
-    assert env == {"VETLAYER_SITE_TRUST_FLY_CLIENT_IP": "1"}
+    assert env == {"VETLAYER_SITE_TRUST_FLY_CLIENT_IP": "1", "VETLAYER_SITE_BADGE_HOSTS": ""}
     with pytest.MonkeyPatch.context() as mp:
         for name, value in env.items():
             mp.setenv(name, value)
         assert Settings.from_env().trust_fly_client_ip is True
+        assert Settings.from_env().badge_hosts == frozenset()
+
+
+def test_deploy_md_says_how_to_enable_a_badge_and_that_caching_delays_it():
+    text = _read("DEPLOY.md")
+    assert "VETLAYER_SITE_BADGE_HOSTS" in text
+    assert "an hour" in text and "fly.toml" in text
 
 
 def test_fly_toml_runs_exactly_one_machine_that_never_stops():
@@ -162,3 +169,41 @@ def test_the_guide_tells_the_reader_to_check_fly_toml_and_the_first_lint_answer(
 
 def test_the_memory_comment_says_each_check_under_attack():
     assert "275 MB for each check" in _read("fly.toml")
+
+
+def test_deploy_md_has_the_pre_deploy_check_and_warns_a_bad_release_takes_the_site_down():
+    text = _read("DEPLOY.md")
+    command = (
+        'VETLAYER_SITE_BADGE_HOSTS="shop.example" uv run python -c '
+        '"from vetlayer_site.settings import Settings; print(Settings.from_env().badge_hosts)"'
+    )
+    assert command in text
+    assert "frozenset({'shop.example'})" in text
+    assert "take the live site down" in text and "not tested" in text
+    assert "old release keeps" not in text
+
+
+def test_the_command_in_deploy_md_prints_what_the_text_says(tmp_path):
+    import subprocess
+    import sys
+
+    code = "from vetlayer_site.settings import Settings; print(Settings.from_env().badge_hosts)"
+    good = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        env={"VETLAYER_SITE_BADGE_HOSTS": "shop.example", "PATH": ""},
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    assert good.returncode == 0 and good.stdout.strip() == "frozenset({'shop.example'})"
+    bad = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        env={"VETLAYER_SITE_BADGE_HOSTS": "shop.example:8443", "PATH": ""},
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+    )
+    assert bad.returncode == 1
+    assert "ValueError: VETLAYER_SITE_BADGE_HOSTS: 'shop.example:8443' is not a bare host" in (
+        bad.stderr
+    )

@@ -24,16 +24,21 @@ MAX_REPORT_BYTES = 64 * 1024  # one report, compressed
 ID_PATTERN = r"[A-Za-z0-9_-]{22}"  # secrets.token_urlsafe(16)
 _ID = re.compile(ID_PATTERN)
 
-_SCHEMA = """
+SOURCES = ("visitor", "scanner", "owner")  # who caused a report to be stored
+_SOURCE_COLUMN = (
+    "source text not null default 'visitor' check (source in ('visitor', 'scanner', 'owner'))"
+)
+
+_SCHEMA = f"""
 create table if not exists reports (
     id text primary key,
     host text not null,
     created integer not null,
     critical integer not null,
-    report blob not null
+    report blob not null,
+    {_SOURCE_COLUMN}
 );
 create index if not exists reports_created on reports (created);
-create index if not exists reports_host_created on reports (host, created);
 create table if not exists updates (
     email text not null,
     host text not null,
@@ -101,7 +106,31 @@ class Storage:
         )
         self._db.execute("pragma secure_delete = on")
         self._db.executescript(_SCHEMA)
+        self._migrate()
         self.purge()
+
+    def _migrate(self) -> None:
+        """Bring an older file up to date, in one transaction.
+
+        An older file has no source column: add it (its rows become visitor reports). The badge
+        index covers only the rows a badge reads, so the query never opens a visitor row. It
+        replaces the first badge index. Taking the write lock before the check means two
+        processes opening an old file at once cannot both try to add the column.
+        """
+        self._db.execute("begin immediate")
+        try:
+            columns = [row[1] for row in self._db.execute("pragma table_info(reports)")]
+            if "source" not in columns:
+                self._db.execute(f"alter table reports add column {_SOURCE_COLUMN}")
+            self._db.execute(
+                "create index if not exists reports_badge on reports (host, created) "
+                "where source in ('scanner', 'owner')"
+            )
+            self._db.execute("drop index if exists reports_host_created")
+            self._db.execute("commit")
+        except BaseException:
+            self._db.execute("rollback")
+            raise
 
     @contextmanager
     def _locked(self):
@@ -142,7 +171,9 @@ class Storage:
         with self._locked():
             return self._purge()
 
-    def put(self, host: str, critical: int, report_json: str) -> str:
+    def put(self, host: str, critical: int, report_json: str, source: str = "visitor") -> str:
+        if not isinstance(source, str) or source not in SOURCES:
+            raise ValueError("source must be one of visitor, scanner, owner")
         blob = zlib.compress(report_json.encode("utf-8"), 6)
         if len(blob) > min(self._max_report_bytes, self._max_bytes):
             raise ReportTooLarge("report too large to keep")
@@ -150,20 +181,26 @@ class Storage:
         with self._locked():
             self._purge()
             self._db.execute(
-                "insert into reports (id, host, created, critical, report) values (?,?,?,?,?)",
-                (report_id, host.lower(), self._now(), int(critical), blob),
+                "insert into reports (id, host, created, critical, report, source) "
+                "values (?,?,?,?,?,?)",
+                (report_id, host.lower(), self._now(), int(critical), blob, source),
             )
             self._trim()
         return report_id
 
     def _trim(self) -> None:
-        """Delete the oldest reports until the stored bytes fit the cap."""
+        """Delete reports until the stored bytes fit the cap: visitor reports first, oldest first.
+
+        A visitor can store many reports, so they must not push out the reports a badge reads.
+        """
         total = self._db.execute("select coalesce(sum(length(report)), 0) from reports").fetchone()[
             0
         ]
         if total <= self._max_bytes:
             return
-        rows = self._db.execute("select id, length(report) from reports order by created, rowid")
+        rows = self._db.execute(
+            "select id, length(report) from reports order by source <> 'visitor', created, rowid"
+        )
         doomed = []
         for rid, size in rows.fetchall():
             if total <= self._max_bytes:
@@ -194,7 +231,9 @@ class Storage:
         return StoredReport(row[0], row[1], row[2], row[3], text)
 
     def latest_critical(self, host: str) -> int | None:
-        """The critical count of the newest unexpired report for a host, None when there is none.
+        """The critical count of the newest unexpired scanner or owner report for a host.
+
+        None when there is none. A visitor's report never counts, however new.
 
         Reads only the count, never the report. An expired row counts as none even before the
         purge deletes it (the same 7 days as get()). In the same second the later insert wins.
@@ -203,6 +242,7 @@ class Storage:
         with self._locked():
             row = self._db.execute(
                 "select critical from reports where host = ? and created > ? "
+                "and source in ('scanner', 'owner') "
                 "order by created desc, rowid desc limit 1",
                 (host.lower(), cutoff),
             ).fetchone()

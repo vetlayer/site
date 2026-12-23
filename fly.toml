@@ -4,6 +4,8 @@ primary_region = "sjc"
 [env]
   # Behind Fly's proxy every request comes from the proxy; the rate limit uses Fly-Client-IP.
   VETLAYER_SITE_TRUST_FLY_CLIENT_IP = "1"
+  # Hosts that have a badge, separated by commas or spaces. Empty: every badge says "not enabled".
+  VETLAYER_SITE_BADGE_HOSTS = ""
 
 [http_service]
   internal_port = 8080
