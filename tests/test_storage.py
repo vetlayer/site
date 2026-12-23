@@ -394,18 +394,33 @@ def test_latest_critical_does_not_read_the_report_blob(store, tmp_path):
     assert store.latest_critical("a.example") == 3
 
 
-def test_host_created_index_exists_and_is_used(store):
-    names = {r[1] for r in store._db.execute("pragma index_list(reports)")}
-    assert "reports_host_created" in names
-    plan = " ".join(
-        str(r)
-        for r in store._db.execute(
-            "explain query plan select critical from reports where host = ? and created > ? "
-            "order by created desc, rowid desc limit 1",
-            ("a", 0),
-        )
-    )
-    assert "reports_host_created" in plan
+def real_plan(store):
+    """The query plan of the statement latest_critical really runs, captured with a trace."""
+    statements = []
+    store._db.set_trace_callback(statements.append)
+    try:
+        store.latest_critical("a.example")
+    finally:
+        store._db.set_trace_callback(None)
+    select = [s for s in statements if s.lstrip().lower().startswith("select")]
+    assert len(select) == 1, statements
+    rows = store._db.execute("explain query plan " + select[0]).fetchall()
+    return " | ".join(str(r[3]) for r in rows)
+
+
+def test_the_real_query_uses_the_host_created_index_with_no_sort(store):
+    store.put("a.example", 1, REPORT)
+    plan = real_plan(store)
+    assert "reports_host_created" in plan and "host=?" in plan and "created>?" in plan, plan
+    assert "TEMP B-TREE" not in plan, plan
+
+
+def test_the_clock_stepping_back_the_newer_created_wins_over_the_later_rowid(store, clock):
+    clock.now = 2_000_000.0
+    store.put("a.example", 5, REPORT)
+    clock.now = 1_999_000.0  # stepped back: this row is inserted later but is older
+    store.put("a.example", 9, REPORT)
+    assert store.latest_critical("a.example") == 5
 
 
 def test_an_existing_database_file_without_the_index_gets_it(tmp_path, clock):
