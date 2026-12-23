@@ -233,6 +233,8 @@ def test_a_gzip_bomb_kills_the_child_not_the_test():
         )
     out = json.loads(done.stdout) if done.stdout.strip() else {"ok": False}
     assert out["ok"] is False  # a clean error, or a killed child with no output at all
+    # stopped by the memory limit, not by running out the clock
+    assert "No answer" not in out.get("error", "") and "within" not in out.get("error", "")
 
 
 # ---------------------------------------------------------------- the header

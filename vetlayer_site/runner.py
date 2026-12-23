@@ -66,7 +66,14 @@ def child_environment() -> dict[str, str]:
 
 
 def _kill_group(proc: asyncio.subprocess.Process) -> None:
-    # Before the child is reaped its pid cannot be reused, so the group id is still ours.
+    """SIGKILL the child's process group, but only while the child is still running.
+
+    A child that has exited has been reaped, and its pid (which is the group id) may by now belong
+    to an unrelated process, so it is never signalled. On the success path the child has exited;
+    the lint child starts no other processes, so nothing is left behind.
+    """
+    if proc.returncode is not None:
+        return
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(proc.pid, signal.SIGKILL)
 

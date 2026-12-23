@@ -293,3 +293,29 @@ def test_a_real_run_with_the_shipped_command_refuses_loopback():
             run(run_lint(target, None, timeout_s=30))
     assert exc.value.status == 400
     assert server.requests == []
+
+
+# ---------------------------------------------------------------- the group is killed only while it is ours
+
+
+def test_the_success_path_does_not_signal_a_process_group_that_may_have_been_reused(monkeypatch):
+    calls = []
+    real = os.killpg
+    monkeypatch.setattr(runner.os, "killpg", lambda pid, sig: calls.append(pid) or real(pid, sig))
+    assert isinstance(run(run_lint(TARGET, None, command=fake("ok"))), Report)
+    assert calls == []  # the child has exited and been reaped: its pid is no longer ours
+
+
+def test_failure_paths_signal_the_group_of_the_live_child_exactly_once(monkeypatch, tmp_path):
+    calls = []
+    real = os.killpg
+    monkeypatch.setattr(runner.os, "killpg", lambda pid, sig: calls.append(pid) or real(pid, sig))
+    pidfile = tmp_path / "pids"
+    with pytest.raises(RunError):
+        run(run_lint(TARGET, None, command=fake("hang", pidfile), timeout_s=0.5))
+    assert calls == pids_of(pidfile)
+
+
+def test_the_comment_does_not_claim_the_pid_is_safe_on_the_success_path():
+    source = (HERE.parent / "vetlayer_site" / "runner.py").read_text()
+    assert "Before the child is reaped its pid cannot be reused" not in source

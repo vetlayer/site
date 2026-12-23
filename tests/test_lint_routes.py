@@ -326,6 +326,80 @@ def test_an_unexpected_exception_is_a_fixed_500_that_never_echoes(make, monkeypa
     assert_security_headers(r)
 
 
+def test_an_unexpected_exception_does_not_propagate_and_nothing_is_logged(
+    content_dir, data_dir, clocks, monkeypatch, caplog
+):
+    app = create_app(
+        Settings(content_dir=content_dir, data_dir=data_dir),
+        lint_command=fake("ok"),
+        clock=lambda: clocks.mono,
+        wall_clock=lambda: clocks.wall,
+    )
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError(HEADER_MARKER)
+
+    monkeypatch.setattr("vetlayer_site.app.run_lint", boom)
+    caplog.set_level(logging.DEBUG)
+    client = TestClient(app, raise_server_exceptions=True)  # a propagating exception would raise
+    r = lint(client, name="Authorization", value=HEADER_MARKER)
+    assert r.status_code == 500
+    assert "The server hit an error" in r.text and HEADER_MARKER not in r.text
+    assert [rec for rec in caplog.records if rec.name.startswith("vetlayer_site")] == []
+    assert HEADER_MARKER not in caplog.text
+    assert app.state.slots.in_use == 0
+
+
+def test_the_limiter_windows_are_the_documented_ones(make):
+    from vetlayer_site.app import UPDATES_WINDOWS
+    from vetlayer_site.limiter import DEFAULT_WINDOWS
+
+    app, _ = make()
+    assert app.state.lint_limiter._windows == ((60.0, 1), (3600.0, 60)) == DEFAULT_WINDOWS
+    assert app.state.updates_limiter._windows == ((10.0, 1), (3600.0, 20)) == UPDATES_WINDOWS
+
+
+def test_twenty_updates_an_hour_is_the_most_one_visitor_can_send(make, clocks):
+    _, client = make()
+    rid = report_id(lint(client))
+    for i in range(20):
+        r = client.post("/updates", data={"report": rid, "email": f"p{i}@example.com"})
+        assert r.status_code == 200, i
+        clocks.advance(11)  # past the 10 second window each time: 20 inside the hour
+    r = client.post("/updates", data={"report": rid, "email": "p21@example.com"})
+    assert r.status_code == 429
+    assert 1 <= int(r.headers["retry-after"]) <= 3600
+    clocks.advance(3600)
+    assert (
+        client.post("/updates", data={"report": rid, "email": "p21@example.com"}).status_code == 200
+    )
+
+
+def test_max_store_bytes_reaches_storage_and_evicts_the_oldest(
+    content_dir, data_dir, clocks, tmp_path
+):
+    def build(directory, cap):
+        settings = Settings(content_dir=content_dir, data_dir=directory, max_store_bytes=cap)
+        app = create_app(
+            settings,
+            lint_command=fake("ok"),
+            clock=lambda: clocks.mono,
+            wall_clock=lambda: clocks.wall,
+        )
+        return app, TestClient(app, client=(PEER, 1), follow_redirects=False)
+
+    probe, probe_client = build(tmp_path / "probe", 10**9)
+    report_id(lint(probe_client))
+    size = probe.state.storage.total_bytes()
+    app, client = build(data_dir, size * 2 + 5)
+    assert app.state.storage._max_bytes == size * 2 + 5
+    ids = []
+    for _ in range(4):
+        clocks.advance(100)
+        ids.append(report_id(lint(client)))
+    assert [app.state.storage.get(i) is not None for i in ids] == [False, False, True, True]
+
+
 def test_get_lint_redirects_home_without_echoing_the_query(make):
     _, client = make()
     r = client.get(f"/lint?url=https://x.example/{PATH_MARKER}")
