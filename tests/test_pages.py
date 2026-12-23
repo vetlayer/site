@@ -39,7 +39,8 @@ def parse(html: str) -> Page:
 
 
 def make_client(content_dir) -> TestClient:
-    return TestClient(create_app(Settings(content_dir=content_dir)), raise_server_exceptions=False)
+    settings = Settings(content_dir=content_dir, data_dir=content_dir.parent / "data")
+    return TestClient(create_app(settings), raise_server_exceptions=False)
 
 
 def all_pages(content_dir):
@@ -204,9 +205,9 @@ def test_known_slug_does_not_serve_files_outside_the_posts_folder(content_dir):
 def test_malformed_post_fails_at_startup_naming_the_file(content_dir):
     (content_dir / "posts" / "broken.md").write_text("---\ntitle: T\n---\nx\n")
     with pytest.raises(PostError, match="broken.md"):
-        create_app(Settings(content_dir=content_dir))
+        create_app(Settings(content_dir=content_dir, data_dir=content_dir.parent / "data"))
 
 
 def test_missing_rules_file_fails_at_startup(tmp_path):
     with pytest.raises(FileNotFoundError):
-        create_app(Settings(content_dir=tmp_path))
+        create_app(Settings(content_dir=tmp_path, data_dir=tmp_path / "data"))

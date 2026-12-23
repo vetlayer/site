@@ -97,3 +97,11 @@ elif mode == "ok-then-crash":
     os._exit(7)
 elif mode == "control-sentence":
     say({"ok": False, "error": "short\x1b[31m text"})
+elif mode == "count":
+    with open(pidfile, "a") as f:
+        f.write("run\n")
+    say({"ok": True, "report": REPORT})
+elif mode == "count-crash":
+    with open(pidfile, "a") as f:
+        f.write("run\n")
+    os._exit(3)

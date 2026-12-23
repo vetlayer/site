@@ -1,5 +1,12 @@
 """The FastAPI app: routes, error pages and middleware."""
 
+import asyncio
+import contextlib
+import math
+import time
+from collections.abc import Callable, Sequence
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -7,10 +14,16 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException
+from vetlayer.render import Report, to_html
 
 from vetlayer_site.content import load_posts, render_rules
+from vetlayer_site.forms import FormError, read_form
+from vetlayer_site.guards import Refused, parse_target
+from vetlayer_site.limiter import SlidingWindowLimiter, client_key
+from vetlayer_site.runner import BUSY, DEFAULT_COMMAND, RunError, RunSlots, run_lint
 from vetlayer_site.security import SECURITY_HEADERS, SecurityHeadersMiddleware
 from vetlayer_site.settings import Settings
+from vetlayer_site.storage import Storage, valid_email
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -22,6 +35,22 @@ ERROR_TEXT = {
 }
 
 
+ALLOWED_HEADERS = ("Authorization", "X-API-Key")
+MAX_HEADER_VALUE = 4096
+UPDATES_WINDOWS = ((10.0, 1), (3600.0, 20))
+
+HEADER_NAME_REFUSED = "Choose Authorization or X-API-Key, or no header."
+HEADER_VALUE_NEEDED = "Enter the header value, or choose no header."
+HEADER_VALUE_NO_NAME = "Choose which header the value belongs to, or clear the value."
+HEADER_VALUE_BAD = (
+    "The header value must be 1 to 4096 printable ASCII characters, with no line breaks."
+)
+RATE_LIMITED = "You can check one server a minute. Wait {seconds} seconds and try again."
+UPDATES_LIMITED = "Please wait {seconds} seconds before sending another address."
+EMAIL_BAD = "Enter an email address such as name@example.com."
+UNEXPECTED = "The server hit an error. Nothing you entered was kept."
+
+
 def make_environment() -> Environment:
     return Environment(
         loader=FileSystemLoader(PACKAGE_DIR / "templates"),
@@ -30,23 +59,85 @@ def make_environment() -> Environment:
     )
 
 
-def create_app(settings: Settings) -> FastAPI:
-    app = FastAPI(redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
+def header_from_form(name: str, value: str) -> tuple[str, str] | None:
+    """The (name, value) to send, None for no header; Refused with a fixed sentence otherwise."""
+    if name == "":
+        if value != "":
+            raise Refused(HEADER_VALUE_NO_NAME)
+        return None
+    if name not in ALLOWED_HEADERS:
+        raise Refused(HEADER_NAME_REFUSED)
+    if value.strip() == "":
+        raise Refused(HEADER_VALUE_NEEDED)
+    if len(value) > MAX_HEADER_VALUE or not all(" " <= c <= "~" for c in value):
+        raise Refused(HEADER_VALUE_BAD)
+    return name, value
+
+
+def create_app(
+    settings: Settings,
+    *,
+    lint_command: Sequence[str] = DEFAULT_COMMAND,
+    run_timeout_s: float = 10.0,
+    clock: Callable[[], float] = time.monotonic,
+    wall_clock: Callable[[], float] = time.time,
+    purge_interval_s: float = 3600.0,
+) -> FastAPI:
+    storage = Storage(
+        settings.data_dir / "site.db", clock=wall_clock, max_bytes=settings.max_store_bytes
+    )
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        async def purge_forever() -> None:
+            while True:
+                await asyncio.sleep(purge_interval_s)
+                storage.purge()
+
+        task = asyncio.create_task(purge_forever())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(
+        redirect_slashes=False,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
     env = make_environment()
     app.state.settings = settings
     app.state.env = env
+    app.state.storage = storage
+    app.state.slots = RunSlots(settings.max_concurrent)
+    app.state.lint_limiter = SlidingWindowLimiter(clock=clock)
+    app.state.updates_limiter = SlidingWindowLimiter(UPDATES_WINDOWS, clock=clock)
 
     rules_html = render_rules((settings.content_dir / "rules.md").read_text(encoding="utf-8"))
     posts = load_posts(settings.content_dir / "posts")
     posts_by_slug = {post.slug: post for post in posts}
 
-    def error_page(status: int, headers: dict[str, str] | None = None) -> HTMLResponse:
+    def error_page(
+        status: int, headers: dict[str, str] | None = None, text: str | None = None
+    ) -> HTMLResponse:
         html = env.get_template("error.html").render(
             status=status,
             title=ERROR_TITLES.get(status, "Error"),
-            text=ERROR_TEXT.get(status, "The request could not be completed."),
+            text=text or ERROR_TEXT.get(status, "The request could not be completed."),
         )
         return HTMLResponse(html, status_code=status, headers=headers)
+
+    def retry_page(status: int, template: str, wait: float) -> HTMLResponse:
+        seconds = max(1, math.ceil(wait))
+        return error_page(status, {"Retry-After": str(seconds)}, template.format(seconds=seconds))
+
+    def peer_key(request: Request) -> str:
+        peer = request.client.host if request.client else None
+        return client_key(peer, request.headers.get("fly-client-ip"), settings.trust_fly_client_ip)
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> Response:
@@ -86,8 +177,88 @@ def create_app(settings: Settings) -> FastAPI:
         )
 
     @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
-    async def healthz() -> str:
-        return "ok"
+    async def healthz() -> Response:
+        if not storage.ping():
+            return PlainTextResponse("unavailable", status_code=503)
+        return PlainTextResponse("ok")
+
+    @app.get("/lint")
+    async def lint_get() -> Response:
+        return Response(status_code=303, headers={"Location": "/"})
+
+    @app.post("/lint")
+    async def lint_post(request: Request) -> Response:
+        try:
+            return await handle_lint(request)
+        except Exception:  # nothing it said is shown or kept: it may hold the header value
+            return error_page(500, text=UNEXPECTED)
+
+    async def handle_lint(request: Request) -> Response:
+        try:
+            form = await read_form(request)
+        except FormError as err:
+            return error_page(err.status, text=err.detail)
+        try:
+            target = parse_target(form.get("url", ""))
+            header = header_from_form(form.get("header_name", ""), form.get("header_value", ""))
+        except Refused as refused:
+            return error_page(400, text=str(refused))
+        if not app.state.slots.try_acquire():
+            return retry_page(503, BUSY, 10)
+        try:
+            wait = app.state.lint_limiter.check(peer_key(request))
+            if wait > 0:
+                return retry_page(429, RATE_LIMITED, wait)
+            try:
+                report = await run_lint(
+                    target, header, command=lint_command, timeout_s=run_timeout_s
+                )
+            except RunError as err:
+                return error_page(err.status, text=err.sentence)
+        finally:
+            app.state.slots.release()
+        report_id = storage.put(target.host, report.summary.critical, report.model_dump_json())
+        return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
+
+    @app.get("/lint/{report_id}")
+    async def lint_report(report_id: str) -> Response:
+        stored = storage.get(report_id)
+        if stored is None:
+            raise HTTPException(status_code=404)
+        report = Report.model_validate_json(stored.report_json)
+        html = to_html(report)
+        # The server's text is escaped, so these tags appear exactly once, ours.
+        if html.count("<body>") != 1 or html.count("</body>") != 1:
+            raise RuntimeError("unexpected report page")
+        expires = datetime.fromtimestamp(stored.expires, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        header = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
+        footer = env.get_template("report_footer.html").render(expires=expires, report_id=stored.id)
+        html = html.replace("<body>", "<body>\n" + header, 1).replace(
+            "</body>", footer + "</body>", 1
+        )
+        return HTMLResponse(
+            html,
+            headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"},
+        )
+
+    @app.post("/updates")
+    async def updates(request: Request) -> Response:
+        try:
+            form = await read_form(request)
+        except FormError as err:
+            return error_page(err.status, text=err.detail)
+        report_id = form.get("report", "")
+        email = form.get("email", "")
+        if not valid_email(email):
+            return error_page(400, text=EMAIL_BAD)
+        stored = storage.get(report_id)
+        if stored is None:
+            raise HTTPException(status_code=404)
+        wait = app.state.updates_limiter.check(peer_key(request))
+        if wait > 0:
+            return retry_page(429, UPDATES_LIMITED, wait)
+        storage.add_update(email, stored.host)  # the host is the report's, never the form's
+        return page("thanks.html")
 
     app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")
     app.add_middleware(SecurityHeadersMiddleware)

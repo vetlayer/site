@@ -10,6 +10,19 @@ from vetlayer_site.settings import Settings
 REAL_CONTENT = Path(__file__).resolve().parent.parent / "content"
 
 
+@pytest.fixture(autouse=True)
+def _work_in_a_temp_dir(tmp_path, monkeypatch):
+    """Nothing a test does may create ./data or any other file in the repository."""
+    work = tmp_path / "cwd"
+    work.mkdir()
+    monkeypatch.chdir(work)
+
+
+@pytest.fixture
+def data_dir(tmp_path: Path) -> Path:
+    return tmp_path / "data"
+
+
 @pytest.fixture
 def content_dir(tmp_path: Path) -> Path:
     """A content folder with the real rules page and no posts."""
@@ -25,8 +38,8 @@ def write_post(content_dir: Path, slug: str, title: str, date: str, body: str = 
 
 
 @pytest.fixture
-def app(content_dir: Path):
-    return create_app(Settings(content_dir=content_dir))
+def app(content_dir: Path, data_dir: Path):
+    return create_app(Settings(content_dir=content_dir, data_dir=data_dir))
 
 
 @pytest.fixture
