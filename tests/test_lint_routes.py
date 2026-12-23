@@ -996,3 +996,17 @@ def test_a_locked_database_does_not_queue_requests_for_twice_the_timeout_each(
     assert all(status == 503 for status, _ in results)
     assert total < 8, total
     assert health_status == 503 and health_took < 8, health_took
+
+
+@pytest.mark.parametrize(
+    "blob", [b"not compressed at all", __import__("zlib").compress(b"\xff\xfe")]
+)
+def test_a_corrupt_stored_report_is_the_unreadable_case_not_a_500(make, blob):
+    app, client = make()
+    storage = app.state.storage
+    rid = storage.put("a.example", 0, "{}")
+    storage._db.execute("update reports set report = ? where id = ?", (blob, rid))
+    first = client.get(f"/lint/{rid}")
+    assert first.status_code == 404
+    assert first.text == client.get("/lint/" + "A" * 22).text  # the same page as an unknown id
+    assert storage.count() == 0  # and the row is gone

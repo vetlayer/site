@@ -184,7 +184,11 @@ class Storage:
             ).fetchone()
         if row is None or row[2] + TTL_SECONDS <= self._now():
             return None
-        return StoredReport(row[0], row[1], row[2], row[3], zlib.decompress(row[4]).decode("utf-8"))
+        try:
+            text = zlib.decompress(row[4]).decode("utf-8")
+        except (zlib.error, UnicodeDecodeError):
+            text = ""  # unreadable: the caller treats an empty report as invalid and deletes it
+        return StoredReport(row[0], row[1], row[2], row[3], text)
 
     def add_update(self, email: str, host: str) -> bool:
         """Remember an address for a host; False when the pair was already there."""
