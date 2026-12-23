@@ -113,3 +113,19 @@ def test_middleware_is_pure_asgi():
 
 def test_app_has_no_generated_docs_urls(app):
     assert app.docs_url is None and app.redoc_url is None and app.openapi_url is None
+
+
+@pytest.mark.parametrize("path", ["/rules/", "/posts/", "/healthz/"])
+def test_trailing_slash_is_404_not_a_redirect(client, path):
+    r = client.get(path, headers={"Host": "evil.example"}, follow_redirects=False)
+    assert r.status_code == 404
+    assert "location" not in r.headers
+    assert "evil.example" not in r.text
+
+
+@pytest.mark.parametrize("path", ["/", "/healthz"])
+def test_head_answers_200(client, path):
+    r = client.head(path)
+    assert r.status_code == 200
+    assert r.content == b""
+    assert_security_headers(r)

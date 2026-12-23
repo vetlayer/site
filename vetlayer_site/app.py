@@ -31,7 +31,7 @@ def make_environment() -> Environment:
 
 
 def create_app(settings: Settings) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
     env = make_environment()
     app.state.settings = settings
     app.state.env = env
@@ -63,7 +63,7 @@ def create_app(settings: Settings) -> FastAPI:
     def page(template: str, **context: object) -> HTMLResponse:
         return HTMLResponse(env.get_template(template).render(**context))
 
-    @app.get("/", response_class=HTMLResponse)
+    @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
     async def index() -> HTMLResponse:
         return page("index.html")
 
@@ -85,7 +85,7 @@ def create_app(settings: Settings) -> FastAPI:
             "page.html", title=post.title, heading=post.title, date=post.date, body=post.html
         )
 
-    @app.get("/healthz", response_class=PlainTextResponse)
+    @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
     async def healthz() -> str:
         return "ok"
 

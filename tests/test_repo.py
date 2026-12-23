@@ -11,8 +11,14 @@ ROOT = Path(__file__).resolve().parent.parent
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
-def test_bootstrap_claude_has_settings_and_agents():
-    base = ROOT / "bootstrap" / "claude"
+def agent_settings_dir() -> Path:
+    """`bootstrap/claude` until the maintainer moves it, then `.claude`."""
+    bootstrap = ROOT / "bootstrap" / "claude"
+    return bootstrap if bootstrap.exists() else ROOT / ".claude"
+
+
+def test_agent_settings_and_agents_exist():
+    base = agent_settings_dir()
     assert (base / "settings.json").is_file()
     assert sorted(p.name for p in (base / "agents").glob("*.md")) == [
         "implementer.md",
@@ -21,7 +27,9 @@ def test_bootstrap_claude_has_settings_and_agents():
     ]
 
 
-def test_dot_claude_is_not_tracked():
+def test_dot_claude_is_not_tracked_before_the_maintainer_moves_it():
+    if not (ROOT / "bootstrap" / "claude").exists():
+        pytest.skip("bootstrap/claude has been moved to .claude by the maintainer")
     if not (ROOT / ".git").exists():
         pytest.skip("not a git checkout")
     tracked = subprocess.run(

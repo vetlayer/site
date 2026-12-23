@@ -76,7 +76,13 @@ def test_home_page(client):
     assert "https://github.com/vetlayer/vetlayer" in hrefs
     assert "/rules" in hrefs
     assert "never stored" in r.text
-    assert "<h1" in r.text
+    assert "<h1>Vetlayer vets the MCP server your customers' AI agents use.</h1>" in r.text
+    assert (
+        "Vetlayer is an open-source linter for the MCP server your customers' AI agents use: "
+        "it grades the server's tool definitions against a published set of design rules. "
+        "Installed, it runs entirely on your machine; the form below runs the same check from "
+        "this site." in r.text
+    )
 
 
 def test_home_form_fields(client):

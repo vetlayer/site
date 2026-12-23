@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Vetlayer vets the MCP server your customers' AI agents use.</h1>
-<p>Vetlayer is an open-source tool that lints an MCP server's tool definitions against a published set of design rules, records agent sessions so you can see how your tools are used, and holds write operations until a person confirms them. Everything it does runs on your machine.</p>
+<p>Vetlayer is an open-source linter for the MCP server your customers' AI agents use: it grades the server's tool definitions against a published set of design rules. Installed, it runs entirely on your machine; the form below runs the same check from this site.</p>
 <form method="post" action="/lint">
 <label for="url">MCP server URL</label>
 <input id="url" name="url" type="url" required placeholder="https://example.com/mcp">
