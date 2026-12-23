@@ -68,3 +68,18 @@ def test_python_multipart_is_not_a_direct_dependency():
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
     declared = pyproject["project"]["dependencies"] + pyproject["dependency-groups"]["dev"]
     assert not any("multipart" in d.lower() for d in declared)
+
+
+def test_readme_documents_the_settings_the_data_and_the_run_command():
+    readme = (ROOT / "README.md").read_text()
+    assert "not built yet" not in readme
+    assert "--no-access-log" in readme
+    for name in (
+        "VETLAYER_SITE_CONTENT_DIR",
+        "VETLAYER_SITE_DATA_DIR",
+        "VETLAYER_SITE_MAX_CONCURRENT",
+        "VETLAYER_SITE_MAX_STORE_BYTES",
+        "VETLAYER_SITE_TRUST_FLY_CLIENT_IP",
+    ):
+        assert name in readme, name
+    assert "7 days" in readme and "no IP" in readme.replace("**", "")

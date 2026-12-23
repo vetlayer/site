@@ -4,16 +4,41 @@ The public site for [Vetlayer](https://github.com/vetlayer/vetlayer), served at 
 
 It has a home page, the design rules at `/rules` (every finding from `vetlayer lint` links to an anchor there, such as `/rules#r9`), a list of posts, and a form that lints a public MCP server. The form only ever runs `tools/list` against the URL a visitor gives; it never calls a tool. A header value entered in the form is used for that one run and is never logged or stored. There is no JavaScript, no analytics and no third-party script on any page.
 
-The form's `POST /lint` route is not built yet; the lint runner, storage and deploy files arrive in later steps.
-
 ## Run it locally
 
 ```
 uv sync
-uv run uvicorn vetlayer_site.main:app --port 8000
+uv run uvicorn vetlayer_site.main:app --port 8000 --no-access-log
 ```
 
-Then open http://127.0.0.1:8000/. Content lives in `content/`: `rules.md` and one Markdown file per post in `content/posts/` (front matter is `---`, `title: ...`, `date: YYYY-MM-DD`, `---`). Set `VETLAYER_SITE_CONTENT_DIR` to use another folder.
+Then open http://127.0.0.1:8000/. Always run it with `--no-access-log`: uvicorn's access log would write every visitor's IP address, and the site is built to keep none. The site's own code logs nothing.
+
+Content lives in `content/`: `rules.md` and one Markdown file per post in `content/posts/` (front matter is `---`, `title: ...`, `date: YYYY-MM-DD`, `---`).
+
+## Settings
+
+All are environment variables; none is required.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VETLAYER_SITE_CONTENT_DIR` | `content/` next to the package | Folder with `rules.md` and `posts/`. |
+| `VETLAYER_SITE_DATA_DIR` | `./data` | Where `site.db` lives (gitignored). |
+| `VETLAYER_SITE_MAX_CONCURRENT` | `2` | Lint runs at once; a third visitor gets a 503 straight away. |
+| `VETLAYER_SITE_MAX_STORE_BYTES` | `524288000` (500 MiB) | Cap on stored report bytes; the oldest are deleted first. |
+| `VETLAYER_SITE_TRUST_FLY_CLIENT_IP` | off | Set to `1` behind Fly.io so the rate limit uses `Fly-Client-IP`. Leave off anywhere else, because the header can be forged. |
+
+## How a lint runs
+
+`POST /lint` checks the URL (https only, a public host, no credentials in it), then starts a separate child process (`python -I -m vetlayer_site.lint_child`) that runs the real `vetlayer lint --url` and prints one JSON report. The request, including any header value, goes to the child on stdin, never on its command line. The child checks the address of every connection when it is made and refuses anything that is not a public address, so a name that changes its answer cannot send it to a private one. It runs only `tools/list`; it never calls a tool. On Linux it has a memory limit. The parent kills the whole process group at a 10 second deadline or at 1 MiB of output.
+
+A header value (`Authorization` or `X-API-Key` only) is used for that one run. If the server's answer repeats it, the report is thrown away.
+
+## Data kept
+
+`data/site.db` (SQLite) holds two tables and nothing else about a visitor: no IP address, no URL (its path can hold a key), no header and not even the header name.
+
+- `reports`: a random id, the host name of the checked server, the time, the number of critical findings and the report as compressed JSON. A report is served for 7 days and then deleted (at startup, on every insert and once an hour). Anyone with the link can open it; it is not listed anywhere and is marked `noindex`.
+- `updates`: an email address and a host name, only when a visitor submits the form on a report page. They are kept until the maintainer deletes them.
 
 ## Test it
 
