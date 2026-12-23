@@ -13,7 +13,7 @@ Defences, in order:
    closes DNS rebinding: the name may have resolved to a public address a moment ago;
 3. the lint runs in this process through the real `vetlayer` command line, so the header never
    goes through argv;
-4. a report that repeats the header value is refused, so the value is never stored.
+4. a report that contains the header value or a run of it is refused: it is never stored.
 
 Nothing here prints exception text: an unexpected failure is one fixed sentence.
 """
@@ -36,7 +36,7 @@ MEMORY_LIMIT_BYTES = 256 * 1024 * 1024  # a normal run uses about 55 MiB of data
 BAD_REQUEST = "The check could not be started."
 UNEXPECTED = "The check failed unexpectedly."
 COULD_NOT_RUN = "The check could not be run."
-ECHOED_HEADER = "The server's answer repeats the header value, so the report was not kept."
+ECHOED_HEADER = "The report contains part of the header value, so it was not kept."
 BLOCKED_CONNECTION = "blocked"  # the OSError text; the CLI never shows it
 
 
@@ -182,44 +182,105 @@ def _printable(text: str) -> str:
     return "".join(c for c in text if c.isprintable())
 
 
+# Words that name how a credential is sent. Only these are dropped from the front of a value, and
+# only when something follows: any other first word is part of the credential.
+SCHEMES = frozenset(
+    {
+        "bearer",
+        "basic",
+        "token",
+        "digest",
+        "apikey",
+        "api-key",
+        "key",
+        "negotiate",
+        "hoba",
+        "mutual",
+        "scram-sha-1",
+        "scram-sha-256",
+        "vapid",
+        "aws4-hmac-sha256",
+        "dpop",
+        "gnap",
+        "ntlm",
+        "oauth",
+    }
+)
+_WINDOWED_UP_TO = 64  # needles up to this long are looked up by window; longer ones by `in`
+
+
+def _runs(text: str) -> set[str]:
+    """The search strings taken from one piece of credential: runs of 12 when it has 24 or more
+    characters, runs of 8 from 8 to 23, the whole of it from 4 to 7, nothing under 4."""
+    if len(text) >= _LONG_PART:
+        width = _LONG_WINDOW
+    elif len(text) >= _MID_PART:
+        width = _MID_WINDOW
+    elif len(text) >= _MIN_SHORT_PART:
+        width = len(text)
+    else:
+        return set()
+    return {text[i : i + width] for i in range(len(text) - width + 1)}
+
+
 def _needles(value: str) -> set[str]:
     """What a report must not contain, all lower case.
 
     The whole value (end spaces and tabs stripped: the CLI strips them before it sends). Then the
-    credential parts, which are the whitespace-separated parts after the first when there are
-    several (the first is the scheme word, such as Bearer) and the one part otherwise. In a part of
-    24 or more characters, every run of 12; of 8 to 23, every run of 8; a shorter part of 4 or more
-    as it is. Runs, not a message format, because a rule may cut a name anywhere.
+    credential: the value without its first word when that word is a known scheme (`SCHEMES`) and
+    something follows it, else the whole value. Runs (see `_runs`) are taken from each
+    whitespace-separated part of it, from the credential as it stands with its spaces, and from the
+    credential with all whitespace removed (a key written in groups). Runs, not a message format,
+    because a rule may cut a name anywhere.
     """
-    value = value.strip(" \t")
-    needles = {value.lower()}
+    value = value.strip(" \t").lower()
+    needles = {value}
     parts = value.split()
-    for part in parts[1:] if len(parts) > 1 else parts:
-        part = part.lower()
-        if len(part) >= _LONG_PART:
-            width = _LONG_WINDOW
-        elif len(part) >= _MID_PART:
-            width = _MID_WINDOW
-        elif len(part) >= _MIN_SHORT_PART:
-            width = len(part)
-        else:
-            continue
-        needles |= {part[i : i + width] for i in range(len(part) - width + 1)}
+    if len(parts) > 1 and parts[0] in SCHEMES:
+        parts = parts[1:]
+    for piece in (*parts, " ".join(parts), "".join(parts)):
+        needles |= _runs(piece)
     needles.discard("")
     return needles
+
+
+def _index(needles: set[str]) -> tuple[dict[int, set[str]], list[str]]:
+    """The needles grouped by length (short ones) and the long ones apart."""
+    by_length: dict[int, set[str]] = {}
+    long_ones = []
+    for needle in needles:
+        if len(needle) <= _WINDOWED_UP_TO:
+            by_length.setdefault(len(needle), set()).add(needle)
+        else:
+            long_ones.append(needle)
+    return by_length, long_ones
+
+
+def _found(variant: str, by_length: dict[int, set[str]], long_ones: list[str]) -> bool:
+    if any(needle in variant for needle in long_ones):
+        return True
+    for width, group in by_length.items():
+        if any(variant[i : i + width] in group for i in range(len(variant) - width + 1)):
+            return True
+    return False
 
 
 def echoes_header_value(texts: Any, value: str) -> bool:
     """True if the header value, or a run of its credential, appears in any string of `texts`.
 
     See `_needles`. Every string is searched lower-cased, as it is and with its non-printable
-    characters removed, because the renderer drops them: `tok\\x01en` shows the token.
+    characters removed, because the renderer drops them: `tok\\x01en` shows the token. Needles are
+    looked up by length in a set, so the cost grows with the text, not with the key's length.
     """
-    needles = _needles(value)
+    by_length, long_ones = _index(_needles(value))
     for text in _strings(texts):
-        for variant in (text.lower(), _printable(text).lower()):
-            if any(needle in variant for needle in needles):
-                return True
+        lowered = text.lower()
+        variants = [lowered]
+        clean = _printable(text).lower()
+        if clean != lowered:
+            variants.append(clean)
+        if any(_found(variant, by_length, long_ones) for variant in variants):
+            return True
     return False
 
 

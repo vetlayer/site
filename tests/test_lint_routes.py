@@ -567,7 +567,7 @@ def test_a_server_that_echoes_the_header_gets_no_stored_report(make, aim):
         aim(server)
         r = lint(client, name="Authorization", value=HEADER_MARKER)
     assert r.status_code == 502
-    assert "repeats the header value" in r.text
+    assert "contains part of the header value" in r.text
     assert HEADER_MARKER not in r.text
     assert app.state.storage.count() == 0
 
@@ -955,7 +955,7 @@ def test_a_cut_parameter_name_that_holds_the_key_gets_no_stored_report(make, aim
         aim(server)
         r = lint(client, name=name, value=value)
     assert r.status_code == 502
-    assert "repeats the header value" in r.text
+    assert "contains part of the header value" in r.text
     assert "Bikeshop-Inv" not in r.text
     assert app.state.storage.count() == 0
 
@@ -1090,3 +1090,21 @@ def test_the_database_file_is_private(content_dir, data_dir, existing):
         os.chmod(data_dir / "site.db", 0o644)
     create_app(Settings(content_dir=content_dir, data_dir=data_dir))
     assert (data_dir / "site.db").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("X-API-Key", "Bikeshop-Invented-Credential-For-Tests-1x second"),
+        ("Authorization", "Bikeshop-Invented-Credential-For-Tests-1x second"),
+        ("X-API-Key", "bik esh opi nve nte dcr ede nti alf ort est s01"),
+    ],
+)
+def test_a_credential_whose_first_word_is_no_scheme_is_never_stored(make, aim, name, value):
+    app, client = make((sys.executable, "-I", LOOPBACK))
+    with BikeServer("padparam", pad="p" * 26) as server:
+        aim(server)
+        r = lint(client, name=name, value=value)
+    assert r.status_code == 502
+    assert "contains part of the header value" in r.text
+    assert app.state.storage.count() == 0

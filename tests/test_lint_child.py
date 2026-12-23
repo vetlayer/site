@@ -671,3 +671,122 @@ def test_every_site_sentence_fits_the_runner_bound_with_the_longest_origin():
         longest = max(longest, len(text))
         assert runner._sentence(text) == text, len(text)
     assert longest > 300  # the case this guards: a bound of 300 refused a real sentence
+
+
+# ---------------------------------------------------------------- what counts as a scheme word
+
+KEY41 = KEY40 + "x"
+GROUPED = "bik esh opi nve nte dcr ede nti alf ort est s01"  # a key written in groups of three
+
+
+def _padded(header, value, pad="p" * 26):
+    with BikeServer("padparam", pad=pad) as server:
+        return run_child(request_for(server, (header, value)), script=LOOPBACK)
+
+
+@pytest.mark.parametrize(
+    ("header", "value"),
+    [
+        ("X-API-Key", KEY41 + " second"),  # two parts, no scheme: the first is the key
+        ("Authorization", KEY41 + " second"),
+        ("X-API-Key", GROUPED),
+    ],
+)
+def test_a_first_word_that_is_not_a_scheme_is_part_of_the_credential(header, value):
+    out, _ = _padded(header, value)
+    assert out == {"ok": False, "error": lint_child.ECHOED_HEADER}
+
+
+def test_the_word_bearer_alone_in_a_description_is_still_accepted():
+    with BikeServer("ok") as server:
+        out, _ = run_child(
+            request_for(server, ("Authorization", "Bearer " + KEY40)), script=LOOPBACK
+        )
+    assert out["ok"] is True  # the default tools say nothing about Bearer; see the unit cases
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "expected"),
+    [
+        (KEY41 + " second", KEY41[:30], True),
+        ("alphabetagamma1 deltaepsilon2", "x alphabetagamma1", True),
+        # known scheme words are dropped only when something follows them, any case
+        ("BEARER " + KEY40, "uses Bearer authentication", False),
+        ("Basic " + KEY40, "Basic authentication works", False),
+        ("ApiKey " + KEY40, "an apikey is needed", False),
+        ("Bearer", "Bearer", True),  # nothing follows: the whole value counts
+        # a key in groups of three, echoed with or without its spaces, whole or all but the last
+        (GROUPED, GROUPED, True),
+        (GROUPED, GROUPED.replace(" ", ""), True),
+        (GROUPED, GROUPED[:-1], True),
+        (GROUPED, GROUPED.replace(" ", "")[:-1], True),
+        (GROUPED, "bik esh", False),
+        # the run-length boundary: 23 characters use runs of 8, 24 use runs of 12
+        ("a" * 3 + "bcdefghijklmnopqrstu", "xx" + "bcdefghi" + "yy", True),
+        ("q1w2e3r4t5y6u7i8o9p0abc", "q1w2e3r4", True),  # 23: a run of 8 is enough
+        ("q1w2e3r4t5y6u7i8o9p0abcd", "q1w2e3r4", False),  # 24: 8 is not enough
+        ("q1w2e3r4t5y6u7i8o9p0abcd", "q1w2e3r4t5y6", True),  # 24: a run of 12 is
+        # three parts, only the middle echoed
+        ("alpha1234567 middlepart99 omega9876543", "see middlepart99 here", True),
+        ("Bearer alpha1234567 middlepart99 omega9876543", "see middlepart99 here", True),
+    ],
+)
+def test_scheme_words_and_grouped_credentials(value, text, expected):
+    assert echoes_header_value([text], value) is expected
+
+
+def test_the_scheme_set_is_fixed():
+    assert {"bearer", "basic", "token", "digest", "apikey", "api-key", "key", "negotiate"} <= set(
+        lint_child.SCHEMES
+    )
+
+
+def _reference(texts, value):
+    needles = lint_child._needles(value)
+    for text in lint_child._strings(texts):
+        for variant in (text.lower(), lint_child._printable(text).lower()):
+            if any(n in variant for n in needles):
+                return True
+    return False
+
+
+def test_the_grouped_search_gives_the_same_answers_as_a_plain_search():
+    import random
+
+    rng = random.Random(20260101)
+    alphabet = "abAB1 \t-"
+    hits = 0
+    for _ in range(4000):
+        value = "".join(rng.choices(alphabet, k=rng.randint(1, 45))).strip(" \t") or "x"
+        text = "".join(rng.choices(alphabet + "\x01", k=rng.randint(0, 40)))
+        if rng.random() < 0.5 and len(value) > 3:  # a piece of the value inside other text
+            start = rng.randrange(len(value))
+            text = text[:5] + value[start : start + rng.randint(1, 20)] + text[5:]
+        want = _reference([text], value)
+        hits += want
+        assert echoes_header_value([text], value) is want, (value, text)
+    assert 300 < hits < 3700  # the cases are not all one answer
+
+
+def test_a_big_report_and_a_4096_character_key_are_checked_quickly():
+    import random
+    import time
+
+    rng = random.Random(7)
+    word = lambda n: "".join(rng.choices("abcdefghijklmnopqrstuvwxyz0123456789", k=n))  # noqa: E731
+    key = word(4096)
+    report = {
+        "tools": [
+            {
+                "name": f"create_{word(6)}_{i}",
+                "findings": [
+                    {"rule": "R6", "message": f'parameter "{word(8)} {word(8)}" is free-form'}
+                    for _ in range(3)
+                ],
+            }
+            for i in range(450)
+        ]
+    }
+    started = time.monotonic()
+    assert echoes_header_value(report, key) is False
+    assert time.monotonic() - started < 1.0
