@@ -1,0 +1,227 @@
+"""The lint child process: one run of `vetlayer lint --url`, in its own process.
+
+Run as `python -I -m vetlayer_site.lint_child`. The parent writes one JSON object on stdin
+(`url`, `host`, `port`, optional `header` as [name, value]) and reads one JSON object from stdout:
+`{"ok": true, "report": {...}}` or `{"ok": false, "error": "..."}`.
+
+The request comes on stdin and never on argv, because other processes can read argv and the
+header is a credential. This process holds the only copy of it that is not in the parent.
+
+Defences, in order:
+1. a memory limit (Linux), so a huge or compressed answer kills this process and not the site;
+2. a connect guard that checks the address of EVERY connection at the moment it is made, which
+   closes DNS rebinding: the name may have resolved to a public address a moment ago;
+3. the lint runs in this process through the real `vetlayer` command line, so the header never
+   goes through argv;
+4. a report that repeats the header value is refused, so the value is never stored.
+
+Nothing here prints exception text: an unexpected failure is one fixed sentence.
+"""
+
+import contextlib
+import io
+import json
+import socket
+import sys
+from typing import Any
+from urllib.parse import urlsplit
+
+from vetlayer_site import guards
+
+MAX_REQUEST_BYTES = 16384
+LINT_TIMEOUT_S = 8.0
+MEMORY_LIMIT_BYTES = 768 * 1024 * 1024
+
+BAD_REQUEST = "The check could not be started."
+UNEXPECTED = "The check failed unexpectedly."
+COULD_NOT_RUN = "The check could not be run."
+ECHOED_HEADER = "The server's answer repeats the header value, so the report was not kept."
+BLOCKED_CONNECTION = "blocked"  # the OSError text; the CLI never shows it
+
+_MAX_ERROR_CHARS = 300
+
+
+class _Request:
+    def __init__(self, url: str, host: str, port: int, header: tuple[str, str] | None, timeout_s):
+        self.url, self.host, self.port, self.header, self.timeout_s = (
+            url,
+            host,
+            port,
+            header,
+            timeout_s,
+        )
+
+
+def limit_memory(limit: int = MEMORY_LIMIT_BYTES) -> bool:
+    """Cap the data segment where the platform supports it (Linux). True when a cap was set."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_DATA, (limit, limit))
+    except (ImportError, ValueError, OSError):
+        return False
+    return True
+
+
+def parse_request(raw: str) -> _Request | None:
+    """The request, or None for anything that is not exactly the documented shape."""
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or not {"url", "host", "port"} <= data.keys():
+        return None
+    if not set(data) <= {"url", "host", "port", "header", "timeout_s"}:
+        return None
+    url, host, port = data["url"], data["host"], data["port"]
+    if not (isinstance(url, str) and isinstance(host, str)):
+        return None
+    if not isinstance(port, int) or isinstance(port, bool):
+        return None
+    header = data.get("header")
+    if header is not None:
+        if not (
+            isinstance(header, list)
+            and len(header) == 2
+            and all(isinstance(part, str) for part in header)
+            and header[0]
+            and header[1]
+        ):
+            return None
+        header = (header[0], header[1])
+    timeout = data.get("timeout_s", LINT_TIMEOUT_S)
+    if isinstance(timeout, bool) or not isinstance(timeout, int | float) or not 0 < timeout:
+        return None
+    try:
+        hostname = urlsplit(url).hostname
+    except ValueError:
+        return None
+    if hostname is None or hostname.lower() != host.lower():
+        return None
+    return _Request(url, host, port, header, min(float(timeout), LINT_TIMEOUT_S))
+
+
+def install_connect_guard() -> None:
+    """Replace socket.socket.connect and connect_ex so each connection is checked when made.
+
+    Only AF_INET and AF_INET6 are allowed, and the actual address must be public. Anything else
+    raises, before the operating system is asked to connect: fail closed.
+    """
+    real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
+
+    def check(sock: socket.socket, address: Any) -> None:
+        if sock.family not in (socket.AF_INET, socket.AF_INET6):
+            raise OSError(BLOCKED_CONNECTION)
+        if not isinstance(address, tuple) or len(address) < 2:
+            raise OSError(BLOCKED_CONNECTION)
+        host = address[0]
+        if not isinstance(host, str) or not guards.is_public_address(host):
+            raise OSError(BLOCKED_CONNECTION)
+        if len(address) >= 4 and address[3] != 0:  # an IPv6 scope id
+            raise OSError(BLOCKED_CONNECTION)
+
+    def connect(self: socket.socket, address: Any) -> None:
+        check(self, address)
+        return real_connect(self, address)
+
+    def connect_ex(self: socket.socket, address: Any) -> int:
+        check(self, address)
+        return real_connect_ex(self, address)
+
+    socket.socket.connect = connect  # type: ignore[method-assign]
+    socket.socket.connect_ex = connect_ex  # type: ignore[method-assign]
+
+
+def _strings(value: Any):
+    """Every string in a JSON value, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(key)
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def echoes_header_value(texts: Any, value: str) -> bool:
+    """True if the value, or its last space-separated part when that has 8+ characters, occurs
+    in any of the strings."""
+    needles = {value}
+    last = value.rsplit(" ", 1)[-1]
+    if len(last) >= 8:
+        needles.add(last)
+    return any(needle in text for text in _strings(texts) for needle in needles)
+
+
+def _error_text(stderr: str) -> str:
+    """The CLI's own message without its "vetlayer: " prefix; one printable line."""
+    line = stderr.strip().splitlines()[0] if stderr.strip() else ""
+    prefix = "vetlayer: "
+    if not line.startswith(prefix):
+        return COULD_NOT_RUN
+    text = "".join(c for c in line[len(prefix) :] if c.isprintable()).strip()
+    return text[:_MAX_ERROR_CHARS] or COULD_NOT_RUN
+
+
+def run_lint_in_process(request: _Request) -> dict[str, Any]:
+    from vetlayer.cli import app  # imported late: after the memory limit and the connect guard
+
+    args = ["lint", "--url", request.url, "--timeout", f"{request.timeout_s:g}", "--format", "json"]
+    if request.header is not None:
+        args += ["--header", f"{request.header[0]}: {request.header[1]}"]
+    out, err = io.StringIO(), io.StringIO()
+    code: Any = None
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = app(args=args, standalone_mode=False)
+        except SystemExit as exit_:
+            code = exit_.code
+        except Exception:
+            code = "usage"
+    if code in (0, 1):
+        report = json.loads(out.getvalue())
+        if request.header is not None and echoes_header_value(report, request.header[1]):
+            return {"ok": False, "error": ECHOED_HEADER}
+        return {"ok": True, "report": report}
+    error = _error_text(err.getvalue()) if code == 2 else COULD_NOT_RUN
+    if request.header is not None and request.header[1] in error:
+        error = COULD_NOT_RUN
+    return {"ok": False, "error": error}
+
+
+def handle(raw: str) -> dict[str, Any]:
+    """Everything after the memory limit; returns the object to print."""
+    request = parse_request(raw)
+    if request is None:
+        return {"ok": False, "error": BAD_REQUEST}
+    install_connect_guard()
+    try:
+        guards.resolve_public(request.host, request.port)
+    except guards.Refused as refused:
+        return {"ok": False, "error": str(refused), "refused": True}
+    return run_lint_in_process(request)
+
+
+def main() -> int:
+    stdout = sys.stdout
+    limit_memory()
+    raw = sys.stdin.read(MAX_REQUEST_BYTES + 1)
+    if len(raw) > MAX_REQUEST_BYTES:
+        result: dict[str, Any] = {"ok": False, "error": BAD_REQUEST}
+    else:
+        try:
+            result = handle(raw)
+        except Exception:  # never print what it said
+            result = {"ok": False, "error": UNEXPECTED}
+    stdout.write(json.dumps(result, ensure_ascii=True))
+    stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
