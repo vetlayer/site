@@ -1,0 +1,141 @@
+# Site design reference
+
+Static mockups of the direction Nick chose on 2026-12-23, exported from the design canvas
+("Mock 3: merged"), with `tokens.md`. Together they are the spec for how the live pages and
+the HTML report look. The templates in `vetlayer_site/templates/`, the stylesheet, and the
+report renderer in the tool repo implement them.
+
+Open the mockups in a browser. They have no scripts. They load Atkinson Hyperlegible Next and
+Atkinson Hyperlegible Mono from Google Fonts, which the site itself must not do (see Fonts).
+Narrow the window to 640px or less to see the phone layout; every page has one.
+
+| File | Page | Shows |
+|---|---|---|
+| `mockups/landing.html` | `/` | The homepage: headline, the form, what comes back, how a run works, the rules, two ways to run it, real servers and the email form. |
+| `mockups/report.html` | `/lint/<id>` | A report, findings grouped by rule. Real output of `vetlayer lint` on `examples/bikeshop`: 9 tools, 5 critical, 21 warnings. |
+| `mockups/report-by-tool.html` | `/lint/<id>` | The same page with the switch on By tool. |
+| `mockups/report-clean.html` | `/lint/<id>` | A report with nothing found (the bike shop after the fixes, 11 tools). |
+| `mockups/report-large.html` | `/lint/<id>` | A report for 139 tools. The server is made up; the counts are those of the largest real server linted so far. |
+| `mockups/rules.html` | `/rules` | The fourteen rules. |
+| `mockups/could-not-lint.html` | after a failed run | A run that could not be done. |
+| `mockups/report-gone.html` | an expired link | A report that has been deleted. |
+| `mockups/form-states.html` | reference sheet | Every state of the form, the sentence for each reason a run stops, and the status signs. Not a page of the site. |
+
+`tokens.md` has the principles, colors, type, layout, the mark, the status signs and every
+component. Where a mockup and `tokens.md` disagree, `tokens.md` wins.
+
+## Things the mockups show that are not true yet
+
+- **Fonts.** The site's content security policy is `default-src 'none'` with styles and images
+  from itself only. The two font families have to be served from the site's own static folder,
+  and `font-src 'self'` added to the policy. Check each family's license file before
+  committing the font files.
+- **The script.** The site was built with no script at all. Nick decided on 2026-12-23 (D45)
+  to allow one small file of the site's own, with `script-src 'self'` added to the policy. It
+  does two things: it turns the form's button off while a run is in progress, so a second click
+  cannot spend the one run a minute, and it adds the Copy button to command blocks. Every page
+  works the same without it: the form posts, and a command block selects whole on one click
+  (`user-select: all`). Inline script stays blocked, so text from a linted server still cannot
+  run. "Copy as Markdown" stays a plain link. The HTML report the tool renders has no script.
+- **The command.** `uvx vetlayer lint ...` works once the package is on PyPI. Until then show
+  the command that is true on the day the page ships.
+- **What a report needs from the linter.** "As served", the parameters, and "What the linter
+  saw" come from each tool's definition and each finding's `evidence` in the report JSON. Seat A
+  adds both in `m1/report-evidence`. The report renderer is rebuilt only after that is merged.
+- **The five rules that need more than a tool list.** The mockups assume all fourteen rules are
+  finished before the site is public. A report from a URL still cannot decide R8, R10, R12, R13
+  or R14, so they show as "Needs a session" (R13: "Needs your playbooks") and the closing band
+  says why. Until those rules exist, the same tiles and the same band are still true.
+- **The example report link** in the header goes to a stored bike shop report. It needs a
+  report that does not expire, or a page rendered from the example's saved tool list.
+- **The post** linked from the rules page lives at `/posts/design-rules` once Nick publishes it.
+  There is no Posts link in the header or footer until there are several posts.
+- **Report gone** is a new page. Today an expired link gets the plain "Not found" page.
+- **Errors on the form.** Today every refusal is its own page. In the mockups the two that are
+  about the visitor's input (one run a minute, an address that cannot be used) are shown on the
+  form, with the same status codes and headers as now. A run that reached out and failed gets
+  the could-not-lint page with the form under it, the address filled in, and the header option
+  open when the server answered 401 or 403.
+
+## How a report's summary is worked out
+
+Nothing here is a score. It is counting and a fixed order.
+
+**The numbers.** Tools is the number of tools read. Critical and Warnings are the counts of
+findings. Info is shown only when it is not zero.
+
+**The sentence beside them.** "{a} found something, {b} are clean, and {c} need a recorded
+session." A part with zero is dropped.
+
+**A tile's result.** The worst severity among that rule's findings. A rule with only info
+findings gets the info sign on a plain tile. A rule that ran and found nothing is clean. R8,
+R10, R12, R13 and R14 are "needs a session" until they can run from what the report was given.
+
+**Where to start.** Up to three steps. Rules with critical findings come first, then rules with
+warnings. Within a severity, the rule that touches the most tools comes first, then the lower
+rule number. Info alone never makes a step. Each step has the rule's heading and sentence from
+the table below and one chip: the rule id, then "N tools", "1 pair", or "whole surface".
+
+**The lead sentence** is the first step's rule, from the same table. Numbers one to nine are
+written as words in the lead sentence and as numerals everywhere else. With no steps the lead
+is "Nothing to fix. Every rule that reads a tool list came back clean." and the steps are
+replaced by the CI command.
+
+`{k}` is the number of tools the rule's findings touch, `{n}` the number of tools read,
+`{server}` the server's name. Nick approves this wording at the pull request.
+
+| Rule | Step heading | Step sentence | Lead sentence |
+|---|---|---|---|
+| R1 | Name tools for tasks, not endpoints | {k} of the {n} names are a verb and a noun in the shape of a REST endpoint. | {k} of {server}'s {n} tools are named like REST endpoints. |
+| R2 | Fold the reads into fewer, broader tools | {r} tools read and {w} write. Reads can be few and broad. | {server} has {r} tools that read and {w} that write. |
+| R3 | Cut the always-on surface | {n} tools, over the budget of {limit}. Agents choose worse and context fills as tools grow. | {server} puts {n} tools in front of the agent on every turn. |
+| R4 | Keep one tool per action | {k} tools share an action with another tool. | {k} of {server}'s {n} tools do the same thing as another tool. |
+| R5 | Say when to use each tool | {k} descriptions are too thin to choose from. None of them says when to reach for the tool. | {k} of {server}'s {n} tools have a description too thin to choose from. |
+| R6 | Cut the required parameters | {k} tools ask for more than six required parameters or take a free-form object. | {k} of {server}'s {n} tools leave an agent guessing at parameters. |
+| R7 | List allowed values as enums | {k} tools list the allowed values in a description, with no enum in the schema. | {k} of {server}'s {n} tools accept values the server will reject. |
+| R9 | Put a confirmation step in front of the {k} writes | None has a confirmation parameter, and no propose or confirm tool sits beside it. | {k} of {server}'s {n} tools write without asking a person. |
+| R11 | Make the {k} writes safe to retry | None takes an idempotency key, so a retried call repeats the write. | {k} of {server}'s {n} tools repeat a write when a call is retried. |
+
+**Inside a rule (By rule).** One sentence saying what the rule found, the table of tools, then
+the fix once. A finding's message today is "what was seen: what to do"; the part before the
+first colon and space is what was seen, the part after is the fix. When the findings of one
+rule have different fixes (R6), each row carries its own and the shared fix line is left out.
+
+**Tools with no findings (By tool)** are not rows. One closing line gives their count.
+
+## Wording that stays as it is
+
+These sentences are the site's today. The mockups use them unchanged, and so should the pages.
+
+- "{label} refused the request (HTTP {status}). If you sent a header, check its name and
+  value; if not, choose a header and enter its value."
+- "No answer from {label} within {seconds} seconds. Check that it speaks MCP over streamable
+  HTTP, or try again later."
+- "Could not connect to {label}. Check the address and that the server is reachable."
+- "{label} did not complete the MCP handshake. Check that the address is a streamable HTTP MCP
+  endpoint."
+- "That host does not have a public internet address."
+- "You can check one server a minute. Wait {seconds} seconds and try again."
+- "Enter an address that starts with https:// and names a host."
+- The email form: "Email me about Vetlayer updates", "Send me updates", and under it "The
+  address is kept with this server's host name and the time you sent it, and nothing else." On
+  the homepage, where there is no server: "We keep the address and the time you sent it, and
+  nothing else."
+- On a report, under the email form: "Badges are enabled per host, on request; this report does
+  not change any badge." The mockup leaves this line out; the page keeps it, in small text.
+
+## Left out on purpose
+
+Decided in review, so do not bring them back without asking.
+
+- An exit code shown as a verdict or a grade, on any page.
+- "Nine of fourteen" or "not run today" on the homepage or the rules page.
+- A Posts link in the header or footer.
+- An action or a command in the header.
+- A tool table or a full report on the homepage's first screen.
+- The form repeated at the bottom of the homepage.
+- A section about failing well ("When it cannot lint, it says why").
+- Decorative drawings, tags, contour maps, or a side rail of rule chips.
+- The finding count said more than once in a row.
+- A second report order, worst first. Rules are always in rule order.
+- A dark theme.

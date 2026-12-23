@@ -10,7 +10,7 @@ Read `README.md` first. This is the public site for Vetlayer (vetlayer.dev), a s
 - Never deploy. `fly deploy` and any other release or publish command is the maintainer's alone.
 - Example data is the invented bike shop. Never add a real company's tools, names or data.
 - Every guard (URL checks, rate limits, size limits, anything that refuses input) gets a refusal test for each failure path before the happy path is written.
-- No analytics, no third-party scripts, no JavaScript, no external fonts or CDNs. Every response carries the security headers set in `vetlayer_site/app.py`.
+- No analytics, no third-party scripts, no external fonts or CDNs. The only script is the site's own `vetlayer_site/static/site.js` (D45): no inline script, and every page works without it. Every response carries the security headers set in `vetlayer_site/app.py`.
 - A header value a visitor gives is never logged or stored: not in logs, not in the database, not in error pages, not in test output.
 - Nothing is uploaded anywhere. The only network call the site makes is `tools/list` to the URL a visitor gives.
 - The `vetlayer` commit pin (`rev` in `pyproject.toml`, locked in `uv.lock`) changes only in its own branch, with the tests run against it.
