@@ -15,8 +15,8 @@ EXPECTED_ZERO = (
     "<title>vetlayer: 0 critical</title>"
     '<clipPath id="c"><rect width="115.6" height="20" rx="3"/></clipPath>'
     '<g clip-path="url(#c)">'
-    '<rect width="56.8" height="20" fill="#424242"/>'
-    '<rect x="56.8" width="58.8" height="20" fill="#2e7d32"/></g>'
+    '<rect width="115.6" height="20" fill="#2e7d32"/>'
+    '<rect width="56.8" height="20" fill="#424242"/></g>'
     '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" '
     'text-anchor="middle">'
     '<text x="28.4" y="14" textLength="44.8" lengthAdjust="spacingAndGlyphs">vetlayer</text>'
@@ -61,9 +61,9 @@ def test_three_different_colours_and_each_has_enough_contrast_with_the_white_tex
     for key, critical in (("none", 0), ("some", 3), ("unknown", None)):
         rects = parse(render_badge(critical)).findall(f"{SVG}g/{SVG}rect")
         fills[key] = [r.get("fill") for r in rects]
-    messages = {k: v[1] for k, v in fills.items()}
+    messages = {k: v[0] for k, v in fills.items()}
     assert len(set(messages.values())) == 3
-    for key, (label, message) in fills.items():
+    for key, (message, label) in fills.items():
         assert contrast("#ffffff", label) >= 4.5, key
         assert contrast("#ffffff", message) >= 4.5, key
 
@@ -76,12 +76,12 @@ def test_the_text_colour_is_white_in_the_one_group():
 @pytest.mark.parametrize("critical", [0, 7, 12345, 10**12, None])
 def test_text_never_overflows_its_box(critical):
     root = parse(render_badge(critical))
-    label, message = root.findall(f"{SVG}g/{SVG}rect")
+    message, label = root.findall(f"{SVG}g/{SVG}rect")
     texts = root.findall(f"{SVG}g/{SVG}text")
     assert len(texts) == 2
     boxes = [
         (0.0, float(label.get("width"))),
-        (float(message.get("x")), float(message.get("x")) + float(message.get("width"))),
+        (float(label.get("width")), float(message.get("width"))),
     ]
     for text, (left, right) in zip(texts, boxes, strict=True):
         length = float(text.get("textLength"))
@@ -89,6 +89,7 @@ def test_text_never_overflows_its_box(critical):
         assert text.get("lengthAdjust") == "spacingAndGlyphs"
         assert left + 4 <= centre - length / 2 and centre + length / 2 <= right - 4
     assert float(root.get("width")) == pytest.approx(boxes[1][1])
+    assert float(root.get("viewBox").split()[2]) == pytest.approx(boxes[1][1])
 
 
 def test_a_larger_number_makes_a_wider_badge():

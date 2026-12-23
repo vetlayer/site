@@ -72,9 +72,10 @@ def render_badge(critical: int | None) -> str:
         f"<title>{name}</title>"
         f'<clipPath id="c"><rect width="{_tenths(total)}" height="{HEIGHT}" rx="3"/></clipPath>'
         f'<g clip-path="url(#c)">'
-        f'<rect width="{_tenths(label_box)}" height="{HEIGHT}" fill="{LABEL_FILL}"/>'
-        f'<rect x="{_tenths(label_box)}" width="{_tenths(message_box)}" height="{HEIGHT}" '
-        f'fill="{fill}"/></g>'
+        # the message colour fills the whole badge and the label sits on it: no seam shows
+        # between the two where the edge falls inside a pixel
+        f'<rect width="{_tenths(total)}" height="{HEIGHT}" fill="{fill}"/>'
+        f'<rect width="{_tenths(label_box)}" height="{HEIGHT}" fill="{LABEL_FILL}"/></g>'
         f'<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" '
         f'text-anchor="middle">'
         f"{text(label_box // 2, label_text, LABEL)}"
