@@ -1,0 +1,42 @@
+[project]
+name = "vetlayer-site"
+version = "0.0.1"
+description = "The public site for Vetlayer: the design rules, posts and a lint form."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+authors = [{ name = "Nick Wisehart" }]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "jinja2>=3.1",
+    "markdown-it-py>=3.0",
+    "vetlayer",
+]
+
+[tool.uv.sources]
+vetlayer = { git = "https://github.com/vetlayer/vetlayer", rev = "ce4a38cf3546fb2b7028413558fa88a936490e29" }
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "httpx>=0.27",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["vetlayer_site"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

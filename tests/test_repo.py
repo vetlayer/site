@@ -1,0 +1,62 @@
+"""Repository hygiene: agent settings, workflow pins and the vetlayer pin."""
+
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+def test_bootstrap_claude_has_settings_and_agents():
+    base = ROOT / "bootstrap" / "claude"
+    assert (base / "settings.json").is_file()
+    assert sorted(p.name for p in (base / "agents").glob("*.md")) == [
+        "implementer.md",
+        "planner.md",
+        "reviewer.md",
+    ]
+
+
+def test_dot_claude_is_not_tracked():
+    if not (ROOT / ".git").exists():
+        pytest.skip("not a git checkout")
+    tracked = subprocess.run(
+        ["git", "ls-files", ".claude"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    assert tracked.strip() == ""
+
+
+def test_workflow_actions_are_pinned_to_shas():
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    uses = re.findall(r"^\s*-?\s*uses:\s*(\S+)", text, flags=re.MULTILINE)
+    assert uses, "the workflow uses no actions, so this test checks nothing"
+    for ref in uses:
+        _, _, rev = ref.partition("@")
+        assert FULL_SHA.match(rev), f"{ref} is not pinned to a full commit SHA"
+
+
+def test_workflow_has_secrets_and_test_jobs():
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert re.search(r"^  secrets:", text, flags=re.MULTILINE)
+    assert re.search(r"^  test:", text, flags=re.MULTILINE)
+
+
+def test_vetlayer_rev_is_a_full_commit_and_matches_the_lock():
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    rev = pyproject["tool"]["uv"]["sources"]["vetlayer"]["rev"]
+    assert FULL_SHA.match(rev), "the vetlayer rev must be a full 40-character commit"
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    package = next(p for p in lock["package"] if p["name"] == "vetlayer")
+    assert package["source"]["git"].endswith(f"#{rev}")
+    assert f"rev={rev}" in package["source"]["git"]
+
+
+def test_python_multipart_is_not_a_direct_dependency():
+    # It may arrive through the vetlayer dependency tree; this site declares no form parsing.
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    declared = pyproject["project"]["dependencies"] + pyproject["dependency-groups"]["dev"]
+    assert not any("multipart" in d.lower() for d in declared)
