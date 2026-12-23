@@ -267,6 +267,7 @@ def test_an_unexpected_exception_is_a_fixed_sentence(monkeypatch):
         raise RuntimeError(HEADER_MARKER)
 
     monkeypatch.setattr(lint_child, "handle", boom)
+    monkeypatch.setattr(lint_child, "limit_memory", lambda *a: False)
     monkeypatch.setattr(lint_child.sys, "stdin", __import__("io").StringIO("{}"))
     out = __import__("io").StringIO()
     monkeypatch.setattr(lint_child.sys, "stdout", out)
@@ -285,13 +286,33 @@ def test_the_cli_error_message_loses_its_prefix_and_is_one_line():
 
 
 def test_memory_limit_is_set_only_on_linux():
-    import resource
+    # In a subprocess: a lowered hard limit cannot be raised again, so never in the test process.
+    code = (
+        "import resource\n"
+        "from vetlayer_site import lint_child\n"
+        "ok = lint_child.limit_memory(2**30)\n"
+        "print(ok, resource.getrlimit(resource.RLIMIT_DATA))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60
+    )
+    if sys.platform.startswith("linux"):
+        assert done.stdout.strip() == f"True ({2**30}, {2**30})"
+    else:
+        assert done.stdout.startswith("False")
 
-    if not sys.platform.startswith("linux"):
-        assert lint_child.limit_memory() is False
-        return
-    soft, hard = resource.getrlimit(resource.RLIMIT_DATA)
-    try:
-        assert lint_child.limit_memory(2**40) is True
-    finally:
-        resource.setrlimit(resource.RLIMIT_DATA, (soft, hard))
+
+def test_the_child_asks_for_the_memory_limit_before_anything_else(monkeypatch):
+    calls = []
+    monkeypatch.setattr(lint_child, "limit_memory", lambda *a: calls.append("limit"))
+    monkeypatch.setattr(lint_child, "handle", lambda raw: calls.append("handle") or {"ok": False})
+    monkeypatch.setattr(lint_child.sys, "stdin", __import__("io").StringIO("{}"))
+    monkeypatch.setattr(lint_child.sys, "stdout", __import__("io").StringIO())
+    lint_child.main()
+    assert calls == ["limit", "handle"]
+
+
+def test_memory_limit_leaves_headroom_over_a_normal_run_but_stays_small():
+    # Measured in a Linux container: a normal run needs about 55 MiB of data segment (64 MiB is
+    # the lowest limit it survives), a gzip bomb is stopped near the limit.
+    assert 128 * 1024 * 1024 <= lint_child.MEMORY_LIMIT_BYTES <= 512 * 1024 * 1024

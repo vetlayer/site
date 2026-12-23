@@ -30,7 +30,7 @@ from vetlayer_site import guards
 
 MAX_REQUEST_BYTES = 16384
 LINT_TIMEOUT_S = 8.0
-MEMORY_LIMIT_BYTES = 768 * 1024 * 1024
+MEMORY_LIMIT_BYTES = 256 * 1024 * 1024  # a normal run uses about 55 MiB of data segment
 
 BAD_REQUEST = "The check could not be started."
 UNEXPECTED = "The check failed unexpectedly."
