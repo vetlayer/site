@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import pytest
 from fastapi import FastAPI
@@ -11,6 +12,7 @@ from vetlayer_site.settings import Settings
 
 CANARY = "hunter2"
 FORM = "application/x-www-form-urlencoded"
+OPTIONS = {"limit", "max_fields", "timeout_s"}
 
 
 class Receiver:
@@ -36,18 +38,21 @@ def make_request(chunks=(b"",), content_type=FORM, **headers):
 
 
 def read(chunks=(b"",), content_type=FORM, **kwargs):
-    headers = {k: v for k, v in kwargs.items() if k not in {"limit", "max_fields"}}
-    options = {k: v for k, v in kwargs.items() if k in {"limit", "max_fields"}}
+    headers = {k: v for k, v in kwargs.items() if k not in OPTIONS}
+    options = {k: v for k, v in kwargs.items() if k in OPTIONS}
     request, receiver = make_request(chunks, content_type, **headers)
     return asyncio.run(read_form(request, **options)), receiver
 
 
 def refused(chunks=(b"",), content_type=FORM, **kwargs) -> tuple[FormError, Receiver]:
-    headers = {k: v for k, v in kwargs.items() if k not in {"limit", "max_fields"}}
-    options = {k: v for k, v in kwargs.items() if k in {"limit", "max_fields"}}
+    headers = {k: v for k, v in kwargs.items() if k not in OPTIONS}
+    options = {k: v for k, v in kwargs.items() if k in OPTIONS}
     request, receiver = make_request(chunks, content_type, **headers)
     with pytest.raises(FormError) as exc:
         asyncio.run(read_form(request, **options))
+    # `from None` hides the cause but keeps __context__, which can hold the raw body
+    assert exc.value.__cause__ is None
+    assert exc.value.__context__ is None
     return exc.value, receiver
 
 
@@ -150,6 +155,67 @@ def test_too_many_fields_is_400():
     assert err.status == 400
 
 
+@pytest.mark.parametrize("digits", [5000, 100_000])
+def test_a_huge_content_length_is_413_without_converting_it(digits):
+    err, receiver = refused([b"a=1"], content_length="9" * digits)
+    assert (err.status, err.detail) == (413, forms.TOO_LARGE)
+    assert receiver.calls == 0
+
+
+def test_leading_zeros_do_not_count_toward_the_length():
+    err, receiver = refused([b"a=1"], content_length="0" * 5000 + "9000")
+    assert err.status == 413 and receiver.calls == 0
+    assert read([b"a=1"], content_length="0" * 5000 + "3")[0] == {"a": "1"}
+    assert read([b"a=1"], content_length="0" * 5000)[0] == {"a": "1"}
+
+
+class Stalling:
+    """Sends the given chunks, then never answers."""
+
+    def __init__(self, chunks):
+        self.chunks = list(chunks)
+
+    async def __call__(self):
+        if self.chunks:
+            return {"type": "http.request", "body": self.chunks.pop(0), "more_body": True}
+        await asyncio.sleep(30)
+
+
+@pytest.mark.parametrize("sent", [[], [b"a=1"], [b"a=1&"] * 3])
+def test_a_body_that_stalls_is_408_at_the_deadline(sent):
+    request, _ = make_request([b""], content_type=FORM)
+    request = Request(request.scope, Stalling(sent))
+    started = time.monotonic()
+    with pytest.raises(FormError) as exc:
+        asyncio.run(read_form(request, timeout_s=0.1))
+    assert (exc.value.status, exc.value.detail) == (408, forms.TIMEOUT)
+    assert time.monotonic() - started < 2
+    assert exc.value.__cause__ is None and exc.value.__context__ is None
+
+
+def test_the_deadline_covers_the_whole_body_not_each_chunk():
+    class Dripping:
+        async def __call__(self):
+            await asyncio.sleep(0.05)
+            return {"type": "http.request", "body": b"a", "more_body": True}
+
+    request, _ = make_request([b""])
+    request = Request(request.scope, Dripping())
+    with pytest.raises(FormError) as exc:
+        asyncio.run(read_form(request, timeout_s=0.2, limit=10_000))
+    assert exc.value.status == 408
+
+
+def test_default_timeout_is_ten_seconds():
+    import inspect
+
+    assert inspect.signature(read_form).parameters["timeout_s"].default == 10.0
+
+
+def test_a_fast_body_is_not_timed_out():
+    assert read([b"a=1"], timeout_s=5)[0] == {"a": "1"}
+
+
 def test_a_client_that_disconnects_mid_body_is_400():
     request, _ = make_request([b"a=1"], content_length=100)
 
@@ -173,6 +239,10 @@ def test_a_client_that_disconnects_mid_body_is_400():
         dict(chunks=[b"header_value=" + CANARY.encode() + b"&"]),
         dict(chunks=[CANARY.encode()]),
         dict(chunks=[b"a=\xff" + CANARY.encode()]),
+        dict(chunks=[b"a=%ff" + CANARY.encode()]),
+        dict(chunks=[b"a=" + CANARY.encode() + b"\xc3"]),
+        dict(content_length="9" * 5000 + CANARY),
+        dict(chunks=[b"url=" + CANARY.encode() + b"&url=x"], timeout_s=1),
         dict(content_length=CANARY),
         dict(content_type="text/" + CANARY),
     ],
