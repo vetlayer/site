@@ -1,9 +1,7 @@
 """Guards on the URL a visitor gives. Every refusal path is tested before the happy path."""
 
-import asyncio
 import ipaddress
 import socket
-import threading
 
 import pytest
 
@@ -18,6 +16,13 @@ from vetlayer_site.guards import (
 )
 
 CANARY = "hunter2"
+
+
+def assert_no_chained_exception(error: BaseException) -> None:
+    """`from None` hides the cause but keeps __context__, which can hold the input."""
+    assert error.__cause__ is None
+    assert error.__context__ is None
+
 
 # ---------------------------------------------------------------- parse_target: refusals
 
@@ -87,6 +92,9 @@ REFUSALS = [
     ("https://[::1%25eth0]/", guards.URL_HOST),
     ("https://[fe80::1%eth0]/", guards.URL_HOST),
     ("https://[::1%]/", guards.URL_HOST),
+    ("https://[::1::2]/", guards.URL_HOST),
+    ("https://[g::1]/", guards.URL_HOST),
+    ("https://[1:2:3]/", guards.URL_HOST),
     ("https://[1.2.3.4]/", guards.URL_HOST),
     ("https://" + "a" * 64 + ".com/", guards.URL_HOST),
     ("https://" + ".".join(["a" * 50] * 6) + "/", guards.URL_HOST),
@@ -102,6 +110,20 @@ REFUSALS = [
     ("https://a.123/", guards.URL_HOST),
     ("https://a.0x7f/", guards.URL_HOST),
     ("https://256.1.1.1/", guards.URL_HOST),
+    # labels that start or end with a hyphen, and xn-- labels the idna library rejects
+    ("https://-a.com/", guards.URL_HOST),
+    ("https://a-.com/", guards.URL_HOST),
+    ("https://a.-b.com/", guards.URL_HOST),
+    ("https://a.b-.com/", guards.URL_HOST),
+    ("https://-xn--a/", guards.URL_HOST),
+    ("https://-/", guards.URL_HOST),
+    ("https://xn--a-/", guards.URL_HOST),
+    ("https://xn--/", guards.URL_HOST),
+    ("https://xn--a/", guards.URL_HOST),
+    ("https://xn--zz/", guards.URL_HOST),
+    ("https://xn---a/", guards.URL_HOST),
+    ("https://xn--a.com/", guards.URL_HOST),
+    ("https://a.xn--zz.com/", guards.URL_HOST),
     ("https://a.com:0/", guards.URL_PORT),
     ("https://a.com:65536/", guards.URL_PORT),
     ("https://a.com:99999/", guards.URL_PORT),
@@ -126,6 +148,7 @@ def test_parse_target_refuses(text, message):
     assert str(exc.value) == message
     assert not text.strip() or text.strip() not in str(exc.value)
     assert CANARY not in str(exc.value)
+    assert_no_chained_exception(exc.value)
 
 
 def test_refusal_messages_are_fixed_sentences_without_input():
@@ -156,7 +179,8 @@ def fake_url(monkeypatch, **override):
     class Fake:
         def __init__(self, text):
             u = real(text)
-            self.raw_host = override.get("host", u.host).encode("ascii")
+            self.host = override.get("host", u.host)
+            self.raw_host = self.host.encode("ascii")
             self.port = override.get("port", u.port)
             self.scheme = override.get("scheme", u.scheme)
             self.userinfo = override.get("userinfo", u.userinfo)
@@ -179,6 +203,7 @@ def test_httpx2_disagreement_is_refused(monkeypatch, override):
     with pytest.raises(Refused) as exc:
         parse_target("https://a.com/mcp")
     assert str(exc.value) == guards.URL_MISMATCH
+    assert_no_chained_exception(exc.value)
 
 
 def test_httpx2_agreement_passes_through_the_fake(monkeypatch):
@@ -194,6 +219,7 @@ def test_httpx2_rejecting_the_url_is_a_refusal(monkeypatch):
     with pytest.raises(Refused) as exc:
         parse_target("https://a.com/mcp")
     assert str(exc.value) == guards.URL_MISMATCH
+    assert_no_chained_exception(exc.value)
 
 
 # ---------------------------------------------------------------- parse_target: happy path
@@ -430,10 +456,6 @@ def gai(*addresses, family=socket.AF_INET):
     return [(family, socket.SOCK_STREAM, 6, "", (a, 443)) for a in addresses]
 
 
-def run(coro):
-    return asyncio.run(coro)
-
-
 def resolver_returning(result):
     def resolver(host, port):
         return result
@@ -482,36 +504,33 @@ def never_called(host, port):
 )
 def test_resolve_public_refuses(resolver, message):
     with pytest.raises(Refused) as exc:
-        run(resolve_public("a.example", 443, resolver=resolver))
+        resolve_public("a.example", 443, resolver=resolver)
     assert str(exc.value) == message
     assert CANARY not in str(exc.value) and "a.example" not in str(exc.value)
+    assert_no_chained_exception(exc.value)
 
 
-def test_resolve_public_times_out():
-    release = threading.Event()
+def test_resolve_public_is_a_plain_synchronous_function_with_no_deadline_of_its_own():
+    import inspect
 
-    def slow(host, port):
-        release.wait(5)
-        return gai("8.8.8.8")
-
-    try:
-        with pytest.raises(Refused) as exc:
-            run(resolve_public("a.example", 443, resolver=slow, timeout_s=0.05))
-        assert str(exc.value) == guards.RESOLVE_TIMEOUT
-    finally:
-        release.set()
+    assert not inspect.iscoroutinefunction(resolve_public)
+    assert list(inspect.signature(resolve_public).parameters) == ["host", "port", "resolver"]
+    assert not hasattr(guards, "RESOLVE_TIMEOUT")
+    assert not hasattr(guards, "asyncio")
+    doc = resolve_public.__doc__ or ""
+    assert "deadline" in doc and "killed" in doc and "web process" in doc
 
 
 @pytest.mark.parametrize("host", ["2130706433", "0x7f.1", "127.1", "0x7f000001", "1.2.3", "a.123"])
 def test_resolve_public_refuses_odd_numeric_hosts_before_resolving(host):
     with pytest.raises(Refused):
-        run(resolve_public(host, 443, resolver=never_called))
+        resolve_public(host, 443, resolver=never_called)
 
 
 @pytest.mark.parametrize("host", ["2130706433", "0x7f.1", "127.1"])
 def test_odd_numeric_hosts_are_refused_even_if_the_resolver_would_say_loopback(host):
     with pytest.raises(Refused):
-        run(resolve_public(host, 443, resolver=resolver_returning(gai("127.0.0.1"))))
+        resolve_public(host, 443, resolver=resolver_returning(gai("127.0.0.1")))
 
 
 @pytest.mark.parametrize(
@@ -519,13 +538,13 @@ def test_odd_numeric_hosts_are_refused_even_if_the_resolver_would_say_loopback(h
 )
 def test_resolve_public_refuses_malformed_hosts_before_resolving(host):
     with pytest.raises(Refused):
-        run(resolve_public(host, 443, resolver=never_called))
+        resolve_public(host, 443, resolver=never_called)
 
 
 @pytest.mark.parametrize("port", [0, 65536, -1, True, "443", None])
 def test_resolve_public_refuses_bad_ports(port):
     with pytest.raises(Refused) as exc:
-        run(resolve_public("a.example", port, resolver=resolver_returning(gai("8.8.8.8"))))  # type: ignore[arg-type]
+        resolve_public("a.example", port, resolver=resolver_returning(gai("8.8.8.8")))  # type: ignore[arg-type]
     assert str(exc.value) == guards.URL_PORT
 
 
@@ -534,13 +553,13 @@ def test_resolve_public_refuses_bad_ports(port):
 )
 def test_ip_literals_are_checked_without_a_lookup(host):
     with pytest.raises(Refused) as exc:
-        run(resolve_public(host, 443, resolver=never_called))
+        resolve_public(host, 443, resolver=never_called)
     assert str(exc.value) == guards.ADDRESS_NOT_PUBLIC
 
 
 def test_public_ip_literal_is_returned_without_a_lookup():
-    assert run(resolve_public("8.8.8.8", 443, resolver=never_called)) == ["8.8.8.8"]
-    assert run(resolve_public("2606:4700:4700::1111", 443, resolver=never_called)) == [
+    assert resolve_public("8.8.8.8", 443, resolver=never_called) == ["8.8.8.8"]
+    assert resolve_public("2606:4700:4700::1111", 443, resolver=never_called) == [
         "2606:4700:4700::1111"
     ]
 
@@ -549,7 +568,7 @@ def test_resolve_public_returns_all_addresses_in_order_without_duplicates():
     resolver = resolver_returning(
         gai("8.8.8.8", "1.1.1.1", "8.8.8.8") + gai("2606:4700:4700::1111", family=socket.AF_INET6)
     )
-    assert run(resolve_public("a.example", 443, resolver=resolver)) == [
+    assert resolve_public("a.example", 443, resolver=resolver) == [
         "8.8.8.8",
         "1.1.1.1",
         "2606:4700:4700::1111",
@@ -563,17 +582,30 @@ def test_resolve_public_passes_host_and_port_to_the_resolver():
         seen.append((host, port))
         return gai("8.8.8.8")
 
-    run(resolve_public("a.example", 8443, resolver=resolver))
+    resolve_public("a.example", 8443, resolver=resolver)
     assert seen == [("a.example", 8443)]
 
 
-def test_default_resolver_is_getaddrinfo_in_a_thread(monkeypatch):
+def test_default_resolver_is_getaddrinfo(monkeypatch):
     calls = []
 
     def fake_getaddrinfo(host, port, *args, **kwargs):
-        calls.append((host, port, threading.current_thread() is threading.main_thread()))
+        calls.append((host, port))
         return gai("8.8.8.8")
 
     monkeypatch.setattr(guards.socket, "getaddrinfo", fake_getaddrinfo)
-    assert run(resolve_public("a.example", 443)) == ["8.8.8.8"]
-    assert calls == [("a.example", 443, False)]
+    assert resolve_public("a.example", 443) == ["8.8.8.8"]
+    assert calls == [("a.example", 443)]
+
+
+def test_embedding_networks_are_listed_on_purpose_as_a_second_layer():
+    # The standard library already refuses most of these ranges. They stay in the tuple so that a
+    # change in the library's idea of "global" cannot let an embedded IPv4 address through.
+    assert [str(n) for n in guards._EMBEDDING_NETWORKS] == [
+        "::/96",
+        "::ffff:0.0.0.0/96",
+        "64:ff9b::/96",
+        "64:ff9b:1::/48",
+        "2002::/16",
+        "2001::/32",
+    ]

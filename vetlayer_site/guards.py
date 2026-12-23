@@ -4,7 +4,6 @@ Every refusal is a `Refused` with a fixed sentence. None of them contains any in
 the input may hold a credential.
 """
 
-import asyncio
 import ipaddress
 import re
 import socket
@@ -12,6 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import httpx2
+import idna
 
 MAX_URL_LENGTH = 2048
 MAX_HOST_LENGTH = 253
@@ -28,7 +28,6 @@ URL_HOST = "That URL has no usable host name."
 URL_PORT = "That URL has an invalid port."
 URL_MISMATCH = "That URL could not be read unambiguously."
 RESOLVE_FAILED = "The host name could not be looked up."
-RESOLVE_TIMEOUT = "Looking up the host name took too long."
 RESOLVE_NO_ADDRESS = "The host name has no address."
 ADDRESS_NOT_PUBLIC = "That host does not have a public internet address."
 
@@ -87,8 +86,17 @@ def _ends_in_number(host: str) -> bool:
 def _valid_hostname(host: str) -> bool:
     if not (0 < len(host) <= MAX_HOST_LENGTH) or not HOST_CHARS.fullmatch(host):
         return False
-    if any(not (0 < len(label) <= MAX_LABEL_LENGTH) for label in host.split(".")):
+    labels = host.split(".")
+    if any(not (0 < len(label) <= MAX_LABEL_LENGTH) for label in labels):
         return False
+    if any(label.startswith("-") or label.endswith("-") for label in labels):
+        return False
+    if any(label.startswith("xn--") for label in labels):
+        # httpx2 runs the idna library on these when it connects; refuse what it would reject.
+        try:
+            idna.decode(host)
+        except idna.IDNAError:
+            return False
     return not _ends_in_number(host)
 
 
@@ -113,7 +121,9 @@ def _split_authority(authority: str) -> tuple[str, str | None]:
         try:
             host = ipaddress.IPv6Address(inner).compressed
         except ValueError:
-            raise Refused(URL_HOST) from None
+            host = None
+        if host is None:  # raised here, outside the except block, so no __context__ keeps `inner`
+            raise Refused(URL_HOST)
         if tail == "":
             return host, None
         if tail.startswith(":"):
@@ -167,6 +177,7 @@ def parse_target(text: str) -> Target:
     # The host we checked must be the host an HTTP client will connect to.
     try:
         parsed = httpx2.URL(url)
+        parsed.host  # noqa: B018  (decodes xn-- labels; raises what a connection would raise)
         same = (
             parsed.scheme == "https"
             and not parsed.userinfo
@@ -174,7 +185,7 @@ def parse_target(text: str) -> Target:
             and (parsed.port or 443) == port
         )
     except (httpx2.InvalidURL, ValueError, AttributeError):
-        same = False
+        same = False  # the Refused below is raised outside this block, so it chains nothing
     if not same:
         raise Refused(URL_MISMATCH)
     return target
@@ -205,17 +216,15 @@ def _getaddrinfo(host: str, port: int) -> Sequence[tuple]:
     return socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
 
 
-async def resolve_public(
-    host: str,
-    port: int,
-    *,
-    resolver: Resolver | None = None,
-    timeout_s: float = 3.0,
-) -> list[str]:
+def resolve_public(host: str, port: int, *, resolver: Resolver | None = None) -> list[str]:
     """Resolve `host` and return its addresses, all of which must be public.
 
     One non-public address refuses the whole host; the caller never picks a good one out of a
     mixed answer. An IP literal is checked without a lookup.
+
+    This function is synchronous and has no deadline of its own: a lookup against a dead
+    nameserver can block for a long time. The caller owns the deadline and must call this from a
+    process that can be killed when it passes, never from the web process.
     """
     if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
         raise Refused(URL_PORT)
@@ -230,13 +239,13 @@ async def resolve_public(
     if not isinstance(host, str) or not _valid_hostname(host):
         raise Refused(URL_HOST)
 
-    lookup = resolver or _getaddrinfo
+    infos: Sequence[tuple] | None
     try:
-        infos = await asyncio.wait_for(asyncio.to_thread(lookup, host, port), timeout_s)
-    except TimeoutError:
-        raise Refused(RESOLVE_TIMEOUT) from None
+        infos = (resolver or _getaddrinfo)(host, port)
     except Exception:
-        raise Refused(RESOLVE_FAILED) from None
+        infos = None
+    if infos is None:  # raised outside the except block: no __context__ holding the lookup error
+        raise Refused(RESOLVE_FAILED)
     addresses: list[str] = []
     for info in infos:
         address = str(info[4][0])

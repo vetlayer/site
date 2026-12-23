@@ -12,6 +12,7 @@ dependencies = [
     "jinja2>=3.1",
     "markdown-it-py>=3.0",
     "httpx2>=2.10",
+    "idna>=3.7",
     "vetlayer",
 ]
 
