@@ -155,28 +155,69 @@ def test_purge_follows_the_last_recorded_request_not_first_seen_order():
     assert len(lim) == 2  # a and c; b was purged
 
 
-def test_full_table_refuses_new_keys_but_serves_existing_ones():
+def test_full_table_of_recent_keys_refuses_a_new_key_with_the_wait():
+    clock = Clock()
+    lim = SlidingWindowLimiter(clock=clock, max_keys=2)
+    lim.check("a")  # t=0
+    clock.now += 20
+    lim.check("b")  # t=20
+    # full, and the least recently used key (a) is inside the 60 s window until t=60
+    assert lim.check("c") == pytest.approx(40)
+    assert len(lim) == 2
+    assert lim.stored("c") == 0
+
+
+def test_full_table_still_serves_existing_keys():
     clock = Clock()
     lim = SlidingWindowLimiter(clock=clock, max_keys=3)
     for key in ("a", "b", "c"):
         assert lim.check(key) == 0
-    wait = lim.check("d")
-    assert wait > 0
+    assert lim.check("d") == pytest.approx(60)
     assert len(lim) == 3
     clock.now += 61
-    assert lim.check("a") == 0  # existing keys keep working
+    assert lim.check("a") == 0
 
 
-def test_full_table_wait_ends_when_the_oldest_key_expires():
+def test_full_table_evicts_the_least_recently_used_key_once_it_left_the_short_window():
     clock = Clock()
     lim = SlidingWindowLimiter(clock=clock, max_keys=2)
-    lim.check("a")
+    lim.check("a")  # t=0
     clock.now += 100
-    lim.check("b")
-    assert lim.check("c") == pytest.approx(3600 - 100)
-    clock.now += 3500.5
-    assert lim.check("c") == 0
+    lim.check("b")  # t=100
+    assert lim.check("c") == 0  # a's last request is 100 s old: evicted, c admitted
     assert len(lim) == 2
+    assert lim.stored("a") == 0  # the evicted key lost its hourly count
+    assert lim.stored("b") == 1 and lim.stored("c") == 1
+
+
+def test_eviction_is_in_least_recently_used_order():
+    clock = Clock()
+    lim = SlidingWindowLimiter(clock=clock, max_keys=2)
+    lim.check("a")  # t=0
+    clock.now += 100
+    lim.check("b")  # t=100
+    clock.now += 100
+    lim.check("a")  # t=200: a is now the most recently used
+    clock.now += 100
+    assert lim.check("c") == 0  # t=300: b (t=100) goes, a stays
+    assert lim.stored("b") == 0 and lim.stored("a") == 2
+
+
+def test_one_ipv6_slash_48_cannot_lock_everyone_else_out():
+    clock = Clock(0.0)
+    lim = SlidingWindowLimiter(clock=clock)
+    assert limiter.MAX_KEYS == 50_000
+    for i in range(50_000):  # 50,000 distinct /64s of one /48, over 50 seconds
+        clock.now = i / 1000
+        key = client_key(f"2001:db8:1:{i:x}::1", None, False)
+        assert lim.check(key) == 0
+    assert len(lim) == 50_000
+    clock.now = 50.0
+    assert lim.check("192.0.2.1") == pytest.approx(10)  # still inside the short window
+    clock.now = 60.0
+    assert lim.check("192.0.2.1") == 0  # the oldest key is out of it: evicted, visitor admitted
+    assert len(lim) == 50_000
+    assert lim.check("192.0.2.1") > 0  # and is itself limited as usual
 
 
 def test_full_table_purges_before_refusing():

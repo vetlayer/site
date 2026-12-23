@@ -19,7 +19,12 @@ class SlidingWindowLimiter:
     Memory: each key keeps only its last `max(limit)` timestamps. Keys live in a dict ordered by
     the time of their last recorded request, so expired keys are always at the front and the purge
     pops from the front until it meets a live key: its cost is the number of keys it drops, never
-    a scan of the table. When the table is full a new key is refused (fail closed) after a purge.
+    a scan of the table. When the table is full after a purge, the least recently used key's
+    last request decides: if it is still inside the SHORTEST window the new key is refused until
+    it leaves that window (fail closed, so a flood of keys cannot grow the table), otherwise that
+    key is evicted and the new key admitted. Eviction costs the evicted key only its longer-window
+    counts, so one network cannot fill the table and lock every other visitor out for the length
+    of the longest window.
     """
 
     def __init__(
@@ -35,6 +40,7 @@ class SlidingWindowLimiter:
             raise ValueError("max_keys must be at least 1")
         self._windows = tuple((float(span), int(limit)) for span, limit in windows)
         self._longest = max(span for span, _ in self._windows)
+        self._shortest = min(span for span, _ in self._windows)
         self._keep = max(limit for _, limit in self._windows)
         self._clock = clock
         self._max_keys = max_keys
@@ -62,7 +68,10 @@ class SlidingWindowLimiter:
         if stamps is None:
             if len(self._hits) >= self._max_keys:
                 oldest = next(iter(self._hits))
-                return max(self._hits[oldest][-1] + self._longest - now, 0.001)
+                busy_until = self._hits[oldest][-1] + self._shortest
+                if busy_until > now:
+                    return busy_until - now  # even the idlest key is inside the short window
+                del self._hits[oldest]  # it loses only its longer-window counts
             stamps = deque(maxlen=self._keep)
         wait = 0.0
         for span, limit in self._windows:
