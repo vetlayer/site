@@ -90,4 +90,5 @@ def test_readme_documents_the_settings_the_data_and_the_run_command():
 
 def test_readme_says_what_the_header_echo_check_does_not_catch():
     readme = (ROOT / "README.md").read_text()
-    assert "does not catch a server that already has the value" in readme
+    assert "cannot catch a server that already has the value" in readme
+    assert "any run of 12 characters of it (8 for a short value)" in readme

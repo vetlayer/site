@@ -99,3 +99,16 @@ def test_bad_slug_filenames_fail_naming_the_file(content_dir, name):
 
 def test_missing_posts_folder_means_no_posts(tmp_path):
     assert load_posts(tmp_path / "absent") == []
+
+
+def test_every_rule_the_pinned_linter_registers_has_an_anchor_on_the_rules_page():
+    from pathlib import Path
+
+    from vetlayer.rules import RULES, doc_url
+
+    html = render_rules(
+        (Path(__file__).resolve().parent.parent / "content" / "rules.md").read_text()
+    )
+    for rule in RULES:
+        anchor = doc_url(rule.id).rsplit("#", 1)[1]
+        assert f'<p id="{anchor}">' in html, rule.id
