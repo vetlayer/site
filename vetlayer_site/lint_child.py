@@ -292,7 +292,9 @@ _SITE_WORDING = (
     _site(
         rf"(?P<label>{_START}) refused the request \(HTTP (?P<status>{_STATUS})\); "
         r"pass credentials with --header \"Name: value\"\.",
-        "{label} refused the request (HTTP {status}). Choose a header and enter its value.",
+        "{label} refused the request (HTTP {status}). "
+        "If you sent a header, check its name and value; if not, choose a header and enter "
+        "its value.",
     ),
     _site(
         rf"(?P<label>{_START}) answered HTTP (?P<status>{_STATUS}); "

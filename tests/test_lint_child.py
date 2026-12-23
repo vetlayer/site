@@ -499,7 +499,8 @@ def test_the_site_wording_for_the_commonest_cases():
         'pass credentials with --header "Name: value".\n'
     )
     assert refused == (
-        "https://a.example:8443 refused the request (HTTP 401). Choose a header and enter its value."
+        "https://a.example:8443 refused the request (HTTP 401). If you sent a header, check its "
+        "name and value; if not, choose a header and enter its value."
     )
     slow = lint_child.safe_error(
         "vetlayer: No answer from https://a.example within 8s; check that it speaks MCP over "
