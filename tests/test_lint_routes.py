@@ -940,3 +940,21 @@ def test_several_fly_client_ip_values_are_the_shared_unknown_key(content_dir, da
         ).status_code
         == 303
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("X-API-Key", "Bikeshop-Invented-Credential-For-Tests-1"),
+        ("Authorization", "Bearer Bikeshop-Invented-Credential-For-Tests-1"),
+    ],
+)
+def test_a_cut_parameter_name_that_holds_the_key_gets_no_stored_report(make, aim, name, value):
+    app, client = make((sys.executable, "-I", LOOPBACK))
+    with BikeServer("padparam") as server:
+        aim(server)
+        r = lint(client, name=name, value=value)
+    assert r.status_code == 502
+    assert "repeats the header value" in r.text
+    assert "Bikeshop-Inv" not in r.text
+    assert app.state.storage.count() == 0

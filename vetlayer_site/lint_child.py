@@ -170,8 +170,11 @@ def _strings(value: Any):
             yield from _strings(item)
 
 
-_PREFIX_LENGTH = 40
-_MIN_PART = 8
+_LONG_PART = 24  # a credential part this long is searched by runs of _LONG_WINDOW characters
+_LONG_WINDOW = 12
+_MID_PART = 8  # from this length, runs of _MID_WINDOW characters
+_MID_WINDOW = 8
+_MIN_SHORT_PART = 4  # a shorter part is only searched as part of the whole value
 
 
 def _printable(text: str) -> str:
@@ -179,24 +182,42 @@ def _printable(text: str) -> str:
     return "".join(c for c in text if c.isprintable())
 
 
-def echoes_header_value(texts: Any, value: str) -> bool:
-    """True if the header value appears in any string of `texts`.
+def _needles(value: str) -> set[str]:
+    """What a report must not contain, all lower case.
 
-    Needles: the value with its end spaces and tabs stripped (the CLI strips them before it
-    sends, so that is what a server can echo), its last whitespace-separated part when that has
-    8 or more characters, and the first 40 characters of any needle longer than 40 (a rule can cut
-    a name inside a message). Every string is searched as it is and with its non-printable
-    characters removed, because the renderer drops them: `tok\\x01en` shows the token.
+    The whole value (end spaces and tabs stripped: the CLI strips them before it sends). Then the
+    credential parts, which are the whitespace-separated parts after the first when there are
+    several (the first is the scheme word, such as Bearer) and the one part otherwise. In a part of
+    24 or more characters, every run of 12; of 8 to 23, every run of 8; a shorter part of 4 or more
+    as it is. Runs, not a message format, because a rule may cut a name anywhere.
     """
     value = value.strip(" \t")
-    needles = {value}
+    needles = {value.lower()}
     parts = value.split()
-    if parts and len(parts[-1]) >= _MIN_PART:
-        needles.add(parts[-1])
-    needles |= {n[:_PREFIX_LENGTH] for n in needles if len(n) > _PREFIX_LENGTH}
+    for part in parts[1:] if len(parts) > 1 else parts:
+        part = part.lower()
+        if len(part) >= _LONG_PART:
+            width = _LONG_WINDOW
+        elif len(part) >= _MID_PART:
+            width = _MID_WINDOW
+        elif len(part) >= _MIN_SHORT_PART:
+            width = len(part)
+        else:
+            continue
+        needles |= {part[i : i + width] for i in range(len(part) - width + 1)}
     needles.discard("")
+    return needles
+
+
+def echoes_header_value(texts: Any, value: str) -> bool:
+    """True if the header value, or a run of its credential, appears in any string of `texts`.
+
+    See `_needles`. Every string is searched lower-cased, as it is and with its non-printable
+    characters removed, because the renderer drops them: `tok\\x01en` shows the token.
+    """
+    needles = _needles(value)
     for text in _strings(texts):
-        for variant in (text, _printable(text)):
+        for variant in (text.lower(), _printable(text).lower()):
             if any(needle in variant for needle in needles):
                 return True
     return False

@@ -297,7 +297,7 @@ def test_echo_of_only_the_last_part_of_the_value_is_caught():
         ("secret-value", "has secret-value inside", True),
         ("secret-value", "nothing", False),
         ("Bearer abcdefgh", "token abcdefgh here", True),  # last part, 8 characters
-        ("Bearer abcdefg", "token abcdefg here", False),  # last part is 7: only the whole counts
+        ("Bearer abcdefg", "token abcdefg here", True),  # a part of 4 or more, without its scheme
         ("Bearer abcdefg", "has Bearer abcdefg inside", True),
         ("Bearer abcdefgh", "Bearer", False),
     ],
@@ -317,13 +317,15 @@ def test_echo_detection_rules(value, text, expected):
         ("sk-invented-0123456789", "sk-invented-\x010123456789", True),
         ("sk-invented-0123456789", "sk-inv\x00ented-0123\x1b456789", True),
         ("Bearer abcdefgh", "abc\x01defgh", True),
-        ("sk-invented-0123456789", "sk-invented-0123456788", False),
+        ("sk-invented-0123456789", "sk-invented-0123456788", True),  # a run of 8 matches
+        ("sk-invented-0123456789", "sk-inve-012345-6788", False),
         # a rule can cut a name inside a message, leaving only the first 40 characters
         ("k" * 50, "tool " + "k" * 40 + "...", True),
-        ("k" * 50, "tool " + "k" * 39 + "...", False),
+        ("k" * 50, "tool " + "k" * 39 + "...", True),  # any run of 12 shows it
+        ("k" * 50, "tool " + "k" * 11 + "...", False),
         ("Bearer " + "k" * 50, "x " + "k" * 40, True),
         # 40 is the rule only for needles longer than 40
-        ("k" * 40, "k" * 39, False),
+        ("k" * 40, "k" * 11, False),
         # the last whitespace-separated part, whatever the whitespace
         ("Bearer\tabcdefgh", "abcdefgh", True),
     ],
@@ -566,3 +568,91 @@ def test_memory_limit_leaves_headroom_over_a_normal_run_but_stays_small():
     # Measured in a Linux container: a normal run needs about 55 MiB of data segment (64 MiB is
     # the lowest limit it survives), a gzip bomb is stopped near the limit.
     assert 128 * 1024 * 1024 <= lint_child.MEMORY_LIMIT_BYTES <= 512 * 1024 * 1024
+
+
+# ---------------------------------------------------------------- fragments of the credential
+
+KEY40 = "Bikeshop-Invented-Credential-For-Tests-1"  # invented, 40 characters
+KEY64 = KEY40 + "-and-the-last-part-of-it"  # 64 characters
+
+
+@pytest.mark.parametrize(
+    ("header", "value"),
+    [("X-API-Key", KEY40), ("Authorization", "Bearer " + KEY40)],
+)
+def test_a_parameter_name_cut_by_a_rule_that_holds_the_key_gets_no_report(header, value):
+    with BikeServer("padparam") as server:
+        out, done = run_child(request_for(server, (header, value)), script=LOOPBACK)
+    assert out == {"ok": False, "error": lint_child.ECHOED_HEADER}
+    assert KEY40[:20] not in done.stdout + done.stderr
+
+
+def test_a_long_key_behind_padding_gets_no_report():
+    assert len(KEY64) == 64
+    with BikeServer("padparam", pad="p" * 26) as server:
+        out, _ = run_child(request_for(server, ("X-API-Key", KEY64)), script=LOOPBACK)
+    assert out == {"ok": False, "error": lint_child.ECHOED_HEADER}
+
+
+def test_an_ordinary_report_with_a_credential_supplied_is_still_accepted():
+    with BikeServer("ok") as server:
+        out, _ = run_child(request_for(server, ("X-API-Key", KEY64)), script=LOOPBACK)
+    assert out["ok"] is True
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "expected"),
+    [
+        # 24 or more: windows of 12
+        (KEY40, "x" + KEY40[5:17] + "y", True),
+        (KEY40, "x" + KEY40[5:16] + "y", False),
+        (KEY40, KEY40[:39], True),
+        # 8 to 23: windows of 8
+        ("abcd1234efgh", "zabcd1234z", True),
+        ("abcd1234efgh", "zabcd123z", False),
+        # shorter: the whole part
+        ("abc1234", "has abc1234 here", True),
+        ("abc1234", "has abc123 here", False),
+        # the scheme word is not part of the credential
+        ("Bearer " + KEY40, "Bearer authentication is required", False),
+        ("Bearer abcd1234efgh", "uses Bearer authentication", False),
+        ("Bearer " + KEY40, "x " + KEY40[10:22], True),
+        # a case change does not hide it
+        (KEY40, KEY40.lower(), True),
+        ("Bearer " + KEY40, KEY40.upper(), True),
+        # Token token=<value> echoed as only the value
+        ("Token token=" + "abcd1234efgh", "abcd1234efgh", True),
+        ("Token token=" + KEY40, "x " + KEY40[:20], True),
+        # a short value echoed without its scheme
+        ("Bearer s3cr", "the s3cr word", True),
+        ("Bearer s3c", "the s3c word", False),  # under 4: only the whole value counts
+        ("Bearer s3c", "Bearer s3c", True),
+        # non-printable characters still do not hide it
+        (KEY40, KEY40[:10] + "\x01" + KEY40[10:], True),
+    ],
+)
+def test_credential_fragments(value, text, expected):
+    assert echoes_header_value([text], value) is expected
+
+
+def test_the_error_text_is_checked_for_fragments_too():
+    assert lint_child.error_repeats_header("No answer from " + KEY40[3:20], KEY40)
+    assert not lint_child.error_repeats_header("No answer from https://a.example", KEY40)
+
+
+def test_run_lint_in_process_checks_the_error_text(monkeypatch):
+    class FakeApp:
+        def __call__(self, args, standalone_mode):
+            print("vetlayer: " + "x", file=sys.stderr)
+            raise SystemExit(2)
+
+    import vetlayer.cli
+
+    monkeypatch.setattr(vetlayer.cli, "app", FakeApp())
+    req = parse_request(
+        '{"url": "https://a.example/", "host": "a.example", "port": 443,'
+        ' "header": ["X-API-Key", "' + KEY40 + '"]}'
+    )
+    monkeypatch.setattr(lint_child, "safe_error", lambda stderr: "Echo " + KEY40[4:30])
+    result = lint_child.run_lint_in_process(req)
+    assert result == {"ok": False, "error": lint_child.COULD_NOT_RUN}
