@@ -720,6 +720,9 @@ def test_the_word_bearer_alone_in_a_description_is_still_accepted():
         (GROUPED, GROUPED.replace(" ", ""), True),
         (GROUPED, GROUPED[:-1], True),
         (GROUPED, GROUPED.replace(" ", "")[:-1], True),
+        # the same with double spaces, which the report keeps
+        (GROUPED.replace(" ", "  "), GROUPED.replace(" ", "  ")[:-1], True),
+        ("Bearer  " + GROUPED.replace(" ", "  "), GROUPED.replace(" ", "  ")[:-1], True),
         (GROUPED, "bik esh", False),
         # the run-length boundary: 23 characters use runs of 8, 24 use runs of 12
         ("a" * 3 + "bcdefghijklmnopqrstu", "xx" + "bcdefghi" + "yy", True),
@@ -729,6 +732,8 @@ def test_the_word_bearer_alone_in_a_description_is_still_accepted():
         # three parts, only the middle echoed
         ("alpha1234567 middlepart99 omega9876543", "see middlepart99 here", True),
         ("Bearer alpha1234567 middlepart99 omega9876543", "see middlepart99 here", True),
+        # 8 of its characters: only the search part by part finds these
+        ("alpha1234567 middlepart99 omega9876543", "see middlepa here", True),
     ],
 )
 def test_scheme_words_and_grouped_credentials(value, text, expected):

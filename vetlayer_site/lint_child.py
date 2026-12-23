@@ -229,8 +229,9 @@ def _needles(value: str) -> set[str]:
     The whole value (end spaces and tabs stripped: the CLI strips them before it sends). Then the
     credential: the value without its first word when that word is a known scheme (`SCHEMES`) and
     something follows it, else the whole value. Runs (see `_runs`) are taken from each
-    whitespace-separated part of it, from the credential as it stands with its spaces, and from the
-    credential with all whitespace removed (a key written in groups). Runs, not a message format,
+    whitespace-separated part of it, from the credential as it stands with its spaces, from the
+    credential with single spaces, and from the credential with all whitespace removed (a key
+    written in groups). Runs, not a message format,
     because a rule may cut a name anywhere.
     """
     value = value.strip(" \t").lower()
@@ -238,7 +239,8 @@ def _needles(value: str) -> set[str]:
     parts = value.split()
     if len(parts) > 1 and parts[0] in SCHEMES:
         parts = parts[1:]
-    for piece in (*parts, " ".join(parts), "".join(parts)):
+        value = value.split(None, 1)[1]
+    for piece in (*parts, value, " ".join(parts), "".join(parts)):
         needles |= _runs(piece)
     needles.discard("")
     return needles
