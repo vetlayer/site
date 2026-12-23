@@ -43,7 +43,7 @@ def test_stylesheet_is_served_from_the_package(client):
     r = client.get("/static/site.css")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/css")
-    assert "prefers-color-scheme: dark" in r.text
+    assert "prefers-color-scheme" not in r.text
     assert ":focus-visible" in r.text
     assert_security_headers(r)
 
