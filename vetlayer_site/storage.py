@@ -10,6 +10,7 @@ import re
 import secrets
 import sqlite3
 import threading
+from contextlib import contextmanager
 import time
 import zlib
 from collections.abc import Callable
@@ -93,6 +94,7 @@ class Storage:
         self._max_bytes = max_bytes
         self._max_report_bytes = max_report_bytes
         self._lock = threading.Lock()
+        self._timeout_s = timeout_s
         self._db = sqlite3.connect(
             path, timeout=timeout_s, check_same_thread=False, isolation_level=None
         )
@@ -100,8 +102,22 @@ class Storage:
         self._db.executescript(_SCHEMA)
         self.purge()
 
+    @contextmanager
+    def _locked(self):
+        """Hold the lock, waiting no longer than the database timeout.
+
+        SQLite's own timeout starts only once this lock is held, so without a limit here a locked
+        database makes every caller wait its turn for the full timeout, one after another.
+        """
+        if not self._lock.acquire(timeout=self._timeout_s):
+            raise sqlite3.OperationalError("database is locked")
+        try:
+            yield
+        finally:
+            self._lock.release()
+
     def close(self) -> None:
-        with self._lock:
+        with self._locked():
             self._db.close()
 
     def _now(self) -> int:
@@ -109,7 +125,7 @@ class Storage:
 
     def ping(self) -> bool:
         try:
-            with self._lock:
+            with self._locked():
                 return self._db.execute("select 1").fetchone() == (1,)
         except sqlite3.Error:
             return False
@@ -120,7 +136,7 @@ class Storage:
 
     def purge(self) -> int:
         """Delete reports that are 7 days old or older; the number deleted."""
-        with self._lock:
+        with self._locked():
             return self._purge()
 
     def put(self, host: str, critical: int, report_json: str) -> str:
@@ -128,7 +144,7 @@ class Storage:
         if len(blob) > min(self._max_report_bytes, self._max_bytes):
             raise ReportTooLarge("report too large to keep")
         report_id = secrets.token_urlsafe(16)
-        with self._lock:
+        with self._locked():
             self._purge()
             self._db.execute(
                 "insert into reports (id, host, created, critical, report) values (?,?,?,?,?)",
@@ -154,14 +170,14 @@ class Storage:
         self._db.executemany("delete from reports where id = ?", [(r,) for r in doomed])
 
     def delete(self, report_id: str) -> None:
-        with self._lock:
+        with self._locked():
             self._db.execute("delete from reports where id = ?", (report_id,))
 
     def get(self, report_id: object) -> StoredReport | None:
         """The report, or None for an unknown, malformed or expired id (all alike)."""
         if not isinstance(report_id, str) or _ID.fullmatch(report_id) is None:
             return None
-        with self._lock:
+        with self._locked():
             row = self._db.execute(
                 "select id, host, created, critical, report from reports where id = ?",
                 (report_id,),
@@ -172,7 +188,7 @@ class Storage:
 
     def add_update(self, email: str, host: str) -> bool:
         """Remember an address for a host; False when the pair was already there."""
-        with self._lock:
+        with self._locked():
             cur = self._db.execute(
                 "insert or ignore into updates (email, host, created) values (?,?,?)",
                 (email.lower(), host.lower(), self._now()),
@@ -180,15 +196,15 @@ class Storage:
             return cur.rowcount == 1
 
     def count(self) -> int:
-        with self._lock:
+        with self._locked():
             return self._db.execute("select count(*) from reports").fetchone()[0]
 
     def update_count(self) -> int:
-        with self._lock:
+        with self._locked():
             return self._db.execute("select count(*) from updates").fetchone()[0]
 
     def total_bytes(self) -> int:
-        with self._lock:
+        with self._locked():
             return self._db.execute(
                 "select coalesce(sum(length(report)), 0) from reports"
             ).fetchone()[0]

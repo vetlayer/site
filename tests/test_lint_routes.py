@@ -958,3 +958,41 @@ def test_a_cut_parameter_name_that_holds_the_key_gets_no_stored_report(make, aim
     assert "repeats the header value" in r.text
     assert "Bikeshop-Inv" not in r.text
     assert app.state.storage.count() == 0
+
+
+def test_a_locked_database_does_not_queue_requests_for_twice_the_timeout_each(
+    content_dir, data_dir, clocks
+):
+    import sqlite3
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    settings = Settings(content_dir=content_dir, data_dir=data_dir)
+    app = create_app(
+        settings, wall_clock=lambda: clocks.wall, clock=lambda: clocks.mono, db_timeout_s=1.0
+    )
+    rid = app.state.storage.put("a.example", 0, "{}")
+    blocker = sqlite3.connect(data_dir / "site.db", isolation_level=None)
+    blocker.execute("begin exclusive")
+    client = TestClient(app, client=(PEER, 50000), raise_server_exceptions=False)
+
+    def timed(path):
+        started = time.monotonic()
+        status = client.get(path).status_code
+        return status, time.monotonic() - started
+
+    try:
+        started = time.monotonic()
+        with ThreadPoolExecutor(max_workers=21) as pool:
+            reports = [pool.submit(timed, f"/lint/{rid}") for _ in range(20)]
+            health = pool.submit(timed, "/healthz")
+            results = [f.result(timeout=60) for f in reports]
+            health_status, health_took = health.result(timeout=60)
+        total = time.monotonic() - started
+    finally:
+        blocker.close()
+    # One request waits the 1 s at SQLite; the rest give up at 1 s on the lock. Before the fix
+    # each waited its turn: 20 s.
+    assert all(status == 503 for status, _ in results)
+    assert total < 8, total
+    assert health_status == 503 and health_took < 8, health_took
