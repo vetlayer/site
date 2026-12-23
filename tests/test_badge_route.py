@@ -254,11 +254,13 @@ def test_newest_report_wins_and_the_later_insert_wins_a_tie(make, clocks):
 
 def test_the_badge_is_for_any_path_or_port_of_the_host(make, clocks):
     app, client = make()
-    for url in ("https://shop.example/a", "https://shop.example:8443/b"):
-        clocks.advance(100)
-        assert client.post("/lint", data={"url": url}).status_code == 303
+    app.state.storage.put("shop.example", 5, "{}")
+    assert badge_text(client.get("/badge/shop.example.svg")) == "5 critical"
+    clocks.advance(100)
+    # a lint of another port and path of the same host (the fake child reports 0 critical)
+    assert client.post("/lint", data={"url": "https://shop.example:8443/b"}).status_code == 303
     assert app.state.storage.count() == 2
-    assert client.get("/badge/shop.example.svg").status_code == 200
+    assert badge_text(client.get("/badge/shop.example.svg")) == "0 critical"
 
 
 def test_under_7_days_counts_and_7_days_does_not_even_before_the_purge(make, clocks):
