@@ -13,7 +13,7 @@ from tests.servers import BikeServer
 from tests.test_app import assert_security_headers
 from vetlayer_site import app as app_module
 from vetlayer_site.app import create_app
-from vetlayer_site.badge import render_badge
+from vetlayer_site.badge import render_badge, render_not_enabled
 from vetlayer_site.guards import Target
 from vetlayer_site.settings import Settings
 from vetlayer_site.storage import TTL_SECONDS
@@ -40,11 +40,26 @@ def clocks():
     return Clocks()
 
 
+# The hosts the tests below use; each has a badge. Others are "not enabled".
+LISTED = frozenset(
+    {
+        "shop.example",
+        "clean.example",
+        "cdn.svg",
+        "2001:db8::1",
+        "marker7731.example",
+        "127.0.0.1",
+        "xn--bcher-kva.example",
+        "203.0.113.5",
+    }
+)
+
+
 @pytest.fixture
 def make(content_dir, data_dir, clocks):
-    def build(command=(sys.executable, "-I", FAKE, "ok"), **kwargs):
+    def build(command=(sys.executable, "-I", FAKE, "ok"), hosts=LISTED, **kwargs):
         app = create_app(
-            Settings(content_dir=content_dir, data_dir=data_dir),
+            Settings(content_dir=content_dir, data_dir=data_dir, badge_hosts=hosts),
             lint_command=command,
             clock=lambda: clocks.mono,
             wall_clock=lambda: clocks.wall,
@@ -134,7 +149,8 @@ def test_post_to_a_badge_is_405(client):
 # ---------------------------------------------------------------- the picture
 
 
-def test_not_linted_when_nothing_is_stored(client):
+def test_not_linted_when_nothing_is_stored(make):
+    _, client = make()
     r = client.get("/badge/shop.example.svg")
     assert r.status_code == 200
     assert r.content.decode() == render_badge(None)
@@ -152,10 +168,10 @@ def test_a_stored_count_is_shown(make):
     assert badge_text(client.get("/badge/clean.example.svg")) == "0 critical"
 
 
-def test_headers_on_every_200_including_not_linted(make):
+def test_headers_on_every_200_including_not_linted_and_not_enabled(make):
     app, client = make()
     app.state.storage.put("shop.example", 3, "{}", source="owner")
-    for host in ("shop.example", "never.example"):
+    for host in ("shop.example", "clean.example", "never.example"):
         r = client.get(f"/badge/{host}.svg")
         assert r.status_code == 200
         assert r.headers["content-type"] == "image/svg+xml"
@@ -181,8 +197,8 @@ def test_a_host_whose_name_ends_in_svg_works(make):
     app, client = make()
     app.state.storage.put("cdn.svg", 4, "{}", source="owner")
     assert badge_text(client.get("/badge/cdn.svg.svg")) == "4 critical"
-    # without the extra .svg the name is just "cdn"
-    assert badge_text(client.get("/badge/cdn.svg")) == "not linted"
+    # without the extra .svg the name is just "cdn", which is not listed
+    assert badge_text(client.get("/badge/cdn.svg")) == "not enabled"
 
 
 # ---------------------------------------------------------------- the host is normalised as /lint stores it
@@ -243,7 +259,7 @@ def test_an_ipv6_literal_is_not_confused_with_a_port(make):
     app.state.storage.put("2001:db8::1", 2, "{}", source="owner")
     assert badge_text(client.get("/badge/2001:db8::1.svg")) == "2 critical"
     assert client.get("/badge/2001:db8::1:443.svg").status_code == 200  # another address
-    assert badge_text(client.get("/badge/2001:db8::1:443.svg")) == "not linted"
+    assert badge_text(client.get("/badge/2001:db8::1:443.svg")) == "not enabled"
 
 
 # ---------------------------------------------------------------- newest wins, 7 days, shared host
@@ -343,7 +359,7 @@ def test_a_badge_lookup_never_resolves_connects_or_starts_a_lint(make, monkeypat
 
 def test_a_locked_database_is_the_503_page_and_not_cached(content_dir, data_dir, clocks):
     app = create_app(
-        Settings(content_dir=content_dir, data_dir=data_dir),
+        Settings(content_dir=content_dir, data_dir=data_dir, badge_hosts={"shop.example"}),
         clock=lambda: clocks.mono,
         wall_clock=lambda: clocks.wall,
         db_timeout_s=0.2,
@@ -394,4 +410,148 @@ def test_lint_the_loopback_bike_shop_then_read_its_badge(make, monkeypatch):
     assert badge.status_code == 200
     assert badge.text == render_badge(stored.critical)
     assert badge_text(badge) == f"{stored.critical} critical"
+    assert badge_text(client.get("/badge/shop.example.svg")) == "not linted"
+
+
+# ---------------------------------------------------------------- opt-in: the badge_hosts list
+
+
+def hosts_app(make, *hosts):
+    return make(hosts=frozenset(hosts))
+
+
+def test_a_listed_host_with_a_scanner_report_shows_its_count(make):
+    app, client = hosts_app(make, "shop.example")
+    app.state.storage.put("shop.example", 4, "{}", source="scanner")
+    assert badge_text(client.get("/badge/shop.example.svg")) == "4 critical"
+
+
+def test_a_listed_host_with_an_owner_report_shows_its_count(make):
+    app, client = hosts_app(make, "shop.example")
+    app.state.storage.put("shop.example", 2, "{}", source="owner")
+    assert badge_text(client.get("/badge/shop.example.svg")) == "2 critical"
+
+
+def test_a_listed_host_with_only_visitor_reports_is_not_linted(make):
+    app, client = hosts_app(make, "shop.example")
+    app.state.storage.put("shop.example", 9, "{}")
+    app.state.storage.put("shop.example", 9, "{}", source="visitor")
+    r = client.get("/badge/shop.example.svg")
+    assert r.text == render_badge(None) and r.headers["cache-control"] == ONE_HOUR
+
+
+def test_a_listed_host_with_no_report_is_not_linted(make):
+    _, client = hosts_app(make, "shop.example")
+    assert client.get("/badge/shop.example.svg").text == render_badge(None)
+
+
+def test_a_visitor_lint_through_the_real_route_does_not_change_a_listed_badge(make, clocks):
+    app, client = hosts_app(make, "shop.example")
+    app.state.storage.put("shop.example", 5, "{}", source="owner")
+    clocks.advance(100)
+    r = client.post("/lint", data={"url": "https://shop.example/mcp"})  # the fake child: 0 critical
+    assert r.status_code == 303
+    assert app.state.storage.count() == 2
+    assert badge_text(client.get("/badge/shop.example.svg")) == "5 critical"
+
+
+def test_a_visitor_lint_alone_leaves_a_listed_host_not_linted(make):
+    app, client = hosts_app(make, "shop.example")
+    assert client.post("/lint", data={"url": "https://shop.example/mcp"}).status_code == 303
+    assert badge_text(client.get("/badge/shop.example.svg")) == "not linted"
+
+
+@pytest.mark.parametrize("source", ["visitor", "scanner", "owner"])
+def test_an_unlisted_host_is_not_enabled_whatever_is_stored(make, source):
+    app, client = hosts_app(make, "other.example")
+    app.state.storage.put("shop.example", 3, "{}", source=source)
+    r = client.get("/badge/shop.example.svg")
+    assert r.status_code == 200
+    assert r.text == render_not_enabled()
+    assert r.headers["content-type"] == "image/svg+xml"
+    assert r.headers["cache-control"] == ONE_HOUR
+    assert "cross-origin-resource-policy" not in r.headers
+    assert_security_headers(r)
+    assert client.head("/badge/shop.example.svg").headers["cache-control"] == ONE_HOUR
+
+
+def test_an_empty_list_means_every_host_is_not_enabled(make):
+    app, client = hosts_app(make)
+    app.state.storage.put("shop.example", 3, "{}", source="owner")
+    assert client.get("/badge/shop.example.svg").text == render_not_enabled()
+
+
+def test_an_unlisted_host_makes_no_database_query_at_all(make, monkeypatch):
+    app, client = hosts_app(make, "other.example")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the database was used")
+
+    monkeypatch.setattr(app.state.storage, "latest_critical", forbidden)
+    monkeypatch.setattr(app.state.storage, "_db", None)
+    assert client.get("/badge/shop.example.svg").text == render_not_enabled()
+
+
+def locked_client(content_dir, data_dir, clocks, hosts):
+    app = create_app(
+        Settings(content_dir=content_dir, data_dir=data_dir, badge_hosts=hosts),
+        clock=lambda: clocks.mono,
+        wall_clock=lambda: clocks.wall,
+        db_timeout_s=0.2,
+    )
+    return app, TestClient(app, raise_server_exceptions=False)
+
+
+def test_an_unlisted_host_still_gets_its_badge_while_the_database_is_locked(
+    content_dir, data_dir, clocks
+):
+    app, client = locked_client(content_dir, data_dir, clocks, {"other.example"})
+    lock = sqlite3.connect(data_dir / "site.db", isolation_level=None)
+    lock.execute("begin exclusive")
+    try:
+        r = client.get("/badge/shop.example.svg")
+        assert r.status_code == 200 and r.text == render_not_enabled()
+        assert r.headers["cache-control"] == ONE_HOUR
+        assert client.get("/badge/other.example.svg").status_code == 503  # listed: as before
+    finally:
+        lock.close()
+
+
+def test_a_listed_host_gets_the_503_while_the_database_is_locked(content_dir, data_dir, clocks):
+    app, client = locked_client(content_dir, data_dir, clocks, {"shop.example"})
+    lock = sqlite3.connect(data_dir / "site.db", isolation_level=None)
+    lock.execute("begin exclusive")
+    try:
+        r = client.get("/badge/shop.example.svg")
+        assert r.status_code == 503 and "cache-control" not in r.headers
+    finally:
+        lock.close()
+
+
+def test_the_list_matches_however_the_setting_and_the_address_are_spelled(make):
+    app, client = hosts_app(make, "Shop.EXAMPLE", "[2001:DB8:0:0::1]")
+    for host in ("shop.example", "2001:db8::1"):
+        app.state.storage.put(host, 6, "{}", source="owner")
+    for path in ("shop.example", "SHOP.Example", "2001:db8::1", "[2001:DB8::1]"):
+        assert badge_text(client.get(f"/badge/{path}.svg")) == "6 critical", path
+
+
+@pytest.mark.parametrize(
+    "path", ["/badge/shop.example:8443.svg", "/badge/shop.example.png", "/badge/a%2Fb.svg"]
+)
+def test_not_a_bare_host_is_still_404_even_for_a_listed_host(make, path):
+    _, client = hosts_app(make, "shop.example")
+    assert client.get(path).status_code == 404
+
+
+def test_nothing_in_a_request_can_choose_the_source(make):
+    app, client = hosts_app(make, "shop.example")
+    r = client.post(
+        "/lint?source=owner",
+        data={"url": "https://shop.example/mcp", "source": "owner", "Source": "scanner"},
+        headers={"X-Source": "owner", "Cookie": "source=owner"},
+    )
+    assert r.status_code == 303
+    rows = app.state.storage._db.execute("select source from reports").fetchall()
+    assert rows == [("visitor",)]
     assert badge_text(client.get("/badge/shop.example.svg")) == "not linted"

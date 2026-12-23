@@ -11,6 +11,7 @@ CHAR_WIDTHS: dict[str, int] = {
     **dict.fromkeys("0123456789", 70),
     " ": 38,
     "a": 66,
+    "b": 70,
     "c": 57,
     "d": 69,
     "e": 66,
@@ -42,6 +43,11 @@ def _text_width(text: str) -> int:
     return sum(CHAR_WIDTHS[c] for c in text)
 
 
+def render_not_enabled() -> str:
+    """The badge of a host that has no badge: the same grey as "not linted"."""
+    return _render("not enabled", FILL_UNKNOWN)
+
+
 def render_badge(critical: int | None) -> str:
     """The SVG for a critical count, or for "not linted" when None."""
     if critical is None:
@@ -53,6 +59,10 @@ def render_badge(critical: int | None) -> str:
             raise ValueError("critical must not be negative")
         message = f"{critical} critical"
         fill = FILL_NONE if critical == 0 else FILL_SOME
+    return _render(message, fill)
+
+
+def _render(message: str, fill: str) -> str:
     label_text = _text_width(LABEL)
     message_text = _text_width(message)
     label_box = label_text + 2 * PADDING

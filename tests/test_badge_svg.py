@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from vetlayer_site.badge import CHAR_WIDTHS, render_badge
+from vetlayer_site.badge import CHAR_WIDTHS, render_badge, render_not_enabled
 
 SVG = "{http://www.w3.org/2000/svg}"
 
@@ -98,7 +98,7 @@ def test_a_larger_number_makes_a_wider_badge():
 
 
 def test_every_character_the_badge_can_show_has_a_width():
-    shown = set("vetlayer critical not linted0123456789")
+    shown = set("vetlayer critical not linted not enabled0123456789")
     assert shown <= set(CHAR_WIDTHS)
 
 
@@ -134,3 +134,64 @@ def test_the_clip_id_follows_the_width_so_inline_badges_do_not_clip_each_other()
     assert len(ids) == len(
         {float(parse(render_badge(n)).get("width")) for n in (0, 3, None, 12345, 10**9)}
     )
+
+
+# ---------------------------------------------------------------- "not enabled"
+
+
+def test_not_enabled_says_so_in_text_title_and_label():
+    svg = render_not_enabled()
+    root = parse(svg)
+    assert root.get("role") == "img"
+    assert root.get("aria-label") == "vetlayer: not enabled"
+    assert root.find(f"{SVG}title").text == "vetlayer: not enabled"
+    assert [t.text for t in root.iter(f"{SVG}text")] == ["vetlayer", "not enabled"]
+
+
+def test_not_enabled_is_the_same_grey_as_not_linted_and_differs_from_the_other_two():
+    def message_fill(svg):
+        return parse(svg).findall(f"{SVG}g/{SVG}rect")[0].get("fill")
+
+    assert message_fill(render_not_enabled()) == message_fill(render_badge(None))
+    assert message_fill(render_not_enabled()) not in {
+        message_fill(render_badge(0)),
+        message_fill(render_badge(3)),
+    }
+    assert contrast("#ffffff", message_fill(render_not_enabled())) >= 4.5
+
+
+def test_not_enabled_fits_its_box():
+    root = parse(render_not_enabled())
+    message, label = root.findall(f"{SVG}g/{SVG}rect")
+    texts = root.findall(f"{SVG}g/{SVG}text")
+    left, right = float(label.get("width")), float(message.get("width"))
+    length, centre = float(texts[1].get("textLength")), float(texts[1].get("x"))
+    assert texts[1].get("lengthAdjust") == "spacingAndGlyphs"
+    assert left + 4 <= centre - length / 2 and centre + length / 2 <= right - 4
+    assert float(root.get("width")) == pytest.approx(right)
+
+
+def test_not_enabled_exact_output():
+    # "not enabled": n70 o67 t43 space38 e66 n70 a66 b70 l30 e66 d69 = 655 -> 65.5 px
+    assert render_not_enabled() == (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="134.3" height="20" '
+        'viewBox="0 0 134.3 20" role="img" aria-label="vetlayer: not enabled">'
+        "<title>vetlayer: not enabled</title>"
+        '<clipPath id="c1343"><rect width="134.3" height="20" rx="3"/></clipPath>'
+        '<g clip-path="url(#c1343)">'
+        '<rect width="134.3" height="20" fill="#616161"/>'
+        '<rect width="56.8" height="20" fill="#424242"/></g>'
+        '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" '
+        'text-anchor="middle">'
+        '<text x="28.4" y="14" textLength="44.8" lengthAdjust="spacingAndGlyphs">vetlayer</text>'
+        '<text x="95.5" y="14" textLength="65.5" lengthAdjust="spacingAndGlyphs">not enabled</text>'
+        "</g></svg>"
+    )
+
+
+def test_clip_ids_stay_unique_per_shape_across_all_four_badges():
+    shapes = {}
+    for svg in (render_badge(0), render_badge(3), render_badge(None), render_not_enabled()):
+        root = parse(svg)
+        shapes.setdefault(root.find(f"{SVG}clipPath").get("id"), set()).add(root.get("width"))
+    assert all(len(widths) == 1 for widths in shapes.values())
