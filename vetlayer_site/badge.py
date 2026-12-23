@@ -72,7 +72,8 @@ def render_badge(critical: int | None) -> str:
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{_tenths(total)}" height="{HEIGHT}" '
         f'viewBox="0 0 {_tenths(total)} {HEIGHT}" role="img" aria-label="{name}">'
         f"<title>{name}</title>"
-        f'<clipPath id="{clip}"><rect width="{_tenths(total)}" height="{HEIGHT}" rx="3"/></clipPath>'
+        f'<clipPath id="{clip}">'
+        f'<rect width="{_tenths(total)}" height="{HEIGHT}" rx="3"/></clipPath>'
         f'<g clip-path="url(#{clip})">'
         # the message colour fills the whole badge and the label sits on it: no seam shows
         # between the two where the edge falls inside a pixel
