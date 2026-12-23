@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} - Vetlayer{% endblock %}
+{% block content %}
+{% if heading %}<h1>{{ heading }}</h1>
+{% if date %}<p class="muted"><time datetime="{{ date.isoformat() }}">{{ date.isoformat() }}</time></p>
+{% endif %}{% endif %}
+{{ body | safe }}
+{% endblock %}
