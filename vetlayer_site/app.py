@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import math
+import mimetypes
 import sqlite3
 import time
 from collections.abc import Callable, Sequence
@@ -96,6 +97,8 @@ def create_app(
     purge_interval_s: float = 3600.0,
     db_timeout_s: float = 2.0,
 ) -> FastAPI:
+    # Some systems have no entry for woff2; StaticFiles reads the system table.
+    mimetypes.add_type("font/woff2", ".woff2")
     storage = Storage(
         settings.data_dir / "site.db",
         clock=wall_clock,
