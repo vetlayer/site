@@ -676,6 +676,39 @@ def test_an_hourly_task_in_the_lifespan_purges_expired_reports(content_dir, data
     assert app.state.storage.count() == 0
 
 
+def test_a_failing_purge_round_does_not_kill_the_task_and_shutdown_is_clean(
+    content_dir, data_dir, clocks, monkeypatch
+):
+    import sqlite3
+    import time
+
+    app = create_app(
+        Settings(content_dir=content_dir, data_dir=data_dir),
+        lint_command=fake("ok"),
+        clock=lambda: clocks.mono,
+        wall_clock=lambda: clocks.wall,
+        purge_interval_s=0.05,
+    )
+    storage = app.state.storage
+    storage.put("a.example", 0, "{}")
+    real, calls = storage.purge, []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real()
+
+    monkeypatch.setattr(storage, "purge", flaky)
+    with TestClient(app):
+        clocks.advance(TTL_SECONDS)
+        deadline = time.monotonic() + 5
+        while storage.count() and time.monotonic() < deadline:
+            time.sleep(0.05)
+    assert len(calls) >= 2  # the first round raised, a later one deleted
+    assert storage.count() == 0
+
+
 def test_default_purge_interval_is_an_hour():
     import inspect
 
@@ -704,3 +737,132 @@ def test_retry_after_is_a_whole_number_of_seconds_rounded_up(make, clocks):
     clocks.advance(0.5)
     r = lint(client)
     assert r.headers["retry-after"] == str(math.ceil(59.5))
+
+
+# ---------------------------------------------------------------- locked database, bad stored report
+
+
+@pytest.fixture
+def locked(data_dir):
+    import sqlite3
+
+    holder = {}
+
+    def lock():
+        conn = sqlite3.connect(data_dir / "site.db", isolation_level=None)
+        conn.execute("begin exclusive")
+        holder["conn"] = conn
+
+    def unlock():
+        holder["conn"].close()
+
+    return lock, unlock
+
+
+def make_short_timeout(content_dir, data_dir, clocks, command=None):
+    return create_app(
+        Settings(content_dir=content_dir, data_dir=data_dir),
+        lint_command=command or fake("ok"),
+        clock=lambda: clocks.mono,
+        wall_clock=lambda: clocks.wall,
+        db_timeout_s=0.2,
+    )
+
+
+def test_a_locked_database_gives_the_visitor_a_503_page_on_every_route(
+    content_dir, data_dir, clocks, locked
+):
+    lock, unlock = locked
+    app = make_short_timeout(content_dir, data_dir, clocks)
+    client = TestClient(app, follow_redirects=False, raise_server_exceptions=False)
+    rid = report_id(lint(client))
+    clocks.advance(100)
+    lock()
+    try:
+        for response in (
+            lint(client),
+            client.get(f"/lint/{rid}"),
+            client.post("/updates", data={"report": rid, "email": "a@example.com"}),
+        ):
+            assert response.status_code == 503, response.text[:200]
+            assert response.headers["content-type"].startswith("text/html")
+            assert int(response.headers["retry-after"]) >= 1
+            assert "storage" in response.text.lower()
+            assert_security_headers(response)
+    finally:
+        unlock()
+    assert client.get(f"/lint/{rid}").status_code == 200
+    assert app.state.slots.in_use == 0
+
+
+def test_a_locked_database_does_not_block_the_event_loop(content_dir, data_dir, clocks, locked):
+    import asyncio
+    import time
+
+    import httpx
+
+    lock, unlock = locked
+    app = make_short_timeout(content_dir, data_dir, clocks)
+    app.state.storage.put("a.example", 0, "{}")
+    rid = "a" * 22
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            slow = asyncio.create_task(c.get(f"/lint/{rid}"))
+            await asyncio.sleep(0.05)
+            started = time.monotonic()
+            fast = await c.get("/rules")
+            took = time.monotonic() - started
+            still_waiting = not slow.done()  # the locked lookup is still inside its 0.2 s wait
+            await slow
+            return fast.status_code, took, still_waiting
+
+    lock()
+    try:
+        status, took, still_waiting = asyncio.run(scenario())
+    finally:
+        unlock()
+    assert status == 200 and still_waiting
+
+
+def test_a_stored_report_that_no_longer_validates_is_gone_404_and_deleted(make):
+    app, client = make()
+    bad = app.state.storage.put("a.example", 0, '{"server": 5}')
+    r = client.get(f"/lint/{bad}")
+    assert r.status_code == 404
+    assert app.state.storage.get(bad) is None  # deleted, not hit again on every view
+    unknown = client.get("/lint/" + "b" * 22)
+    assert r.text == unknown.text
+
+
+def test_a_stored_report_with_broken_json_is_also_gone(make):
+    app, client = make()
+    bad = app.state.storage.put("a.example", 0, "not json at all")
+    assert client.get(f"/lint/{bad}").status_code == 404
+    assert app.state.storage.get(bad) is None
+
+
+# ---------------------------------------------------------------- Fly header
+
+
+def test_several_fly_client_ip_values_are_the_shared_unknown_key(content_dir, data_dir, clocks):
+    s = Settings(content_dir=content_dir, data_dir=data_dir, trust_fly_client_ip=True)
+    app = create_app(
+        s, lint_command=fake("ok"), clock=lambda: clocks.mono, wall_clock=lambda: clocks.wall
+    )
+    client = TestClient(app, follow_redirects=False)
+    one = [("Fly-Client-IP", "198.51.100.1")]
+    two = [("Fly-Client-IP", "198.51.100.2"), ("Fly-Client-IP", "198.51.100.3")]
+    three = [("Fly-Client-IP", "198.51.100.4"), ("Fly-Client-IP", "198.51.100.5")]
+    assert client.post("/lint", data={"url": URL}, headers=one).status_code == 303
+    # several values: the first could be the visitor's own, so all of them share one key
+    assert client.post("/lint", data={"url": URL}, headers=two).status_code == 303
+    assert client.post("/lint", data={"url": URL}, headers=three).status_code == 429
+    # a single value is a key of its own
+    assert (
+        client.post(
+            "/lint", data={"url": URL}, headers=[("Fly-Client-IP", "198.51.100.6")]
+        ).status_code
+        == 303
+    )

@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import math
+import sqlite3
 import time
 from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
@@ -60,6 +61,13 @@ def make_environment() -> Environment:
     )
 
 
+class StorageBusy(Exception):
+    """The database could not be used (locked, or an error): a 503 for the visitor."""
+
+
+STORAGE_BUSY = "The site could not reach its storage just now. Try again in a minute."
+
+
 def header_from_form(name: str, value: str) -> tuple[str, str] | None:
     """The (name, value) to send, None for no header; Refused with a fixed sentence otherwise."""
     if name == "":
@@ -84,17 +92,32 @@ def create_app(
     clock: Callable[[], float] = time.monotonic,
     wall_clock: Callable[[], float] = time.time,
     purge_interval_s: float = 3600.0,
+    db_timeout_s: float = 2.0,
 ) -> FastAPI:
     storage = Storage(
-        settings.data_dir / "site.db", clock=wall_clock, max_bytes=settings.max_store_bytes
+        settings.data_dir / "site.db",
+        clock=wall_clock,
+        max_bytes=settings.max_store_bytes,
+        timeout_s=db_timeout_s,
     )
+
+    async def db(fn, *args):
+        """A storage call in a worker thread, so a locked database never blocks the event loop."""
+        failed = False
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except sqlite3.Error:
+            failed = True
+        if failed:
+            raise StorageBusy
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         async def purge_forever() -> None:
             while True:
                 await asyncio.sleep(purge_interval_s)
-                storage.purge()
+                with contextlib.suppress(sqlite3.Error):  # a locked round is tried again next time
+                    await asyncio.to_thread(storage.purge)
 
         task = asyncio.create_task(purge_forever())
         try:
@@ -139,11 +162,19 @@ def create_app(
 
     def peer_key(request: Request) -> str:
         peer = request.client.host if request.client else None
-        return client_key(peer, request.headers.get("fly-client-ip"), settings.trust_fly_client_ip)
+        # Exactly one Fly-Client-IP value, or none: with several, the first could be the
+        # visitor's own, so they all share the "unknown" key.
+        values = request.headers.getlist("fly-client-ip")
+        fly = values[0] if len(values) == 1 else None
+        return client_key(peer, fly, settings.trust_fly_client_ip)
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> Response:
         return error_page(exc.status_code, dict(exc.headers) if exc.headers else None)
+
+    @app.exception_handler(StorageBusy)
+    async def storage_busy(request: Request, exc: StorageBusy) -> Response:
+        return retry_page(503, STORAGE_BUSY, 5)
 
     @app.exception_handler(Exception)
     async def server_error(request: Request, exc: Exception) -> Response:
@@ -180,7 +211,7 @@ def create_app(
 
     @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
     async def healthz() -> Response:
-        if not storage.ping():
+        if not await asyncio.to_thread(storage.ping):
             return PlainTextResponse("unavailable", status_code=503)
         return PlainTextResponse("ok")
 
@@ -192,6 +223,8 @@ def create_app(
     async def lint_post(request: Request) -> Response:
         try:
             return await handle_lint(request)
+        except StorageBusy:
+            return retry_page(503, STORAGE_BUSY, 5)
         except Exception:  # nothing it said is shown or kept: it may hold the header value
             return error_page(500, text=UNEXPECTED)
 
@@ -220,17 +253,26 @@ def create_app(
         finally:
             app.state.slots.release()
         try:
-            report_id = storage.put(target.host, report.summary.critical, report.model_dump_json())
+            report_id = await db(
+                storage.put, target.host, report.summary.critical, report.model_dump_json()
+            )
         except ReportTooLarge:
             return error_page(502, text=TOO_LARGE_TO_KEEP)
         return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
 
     @app.get("/lint/{report_id}")
     async def lint_report(report_id: str) -> Response:
-        stored = storage.get(report_id)
+        stored = await db(storage.get, report_id)
         if stored is None:
             raise HTTPException(status_code=404)
-        report = Report.model_validate_json(stored.report_json)
+        report: Report | None
+        try:
+            report = Report.model_validate_json(stored.report_json)
+        except ValueError:
+            report = None
+        if report is None:  # stored by an older pin and no longer valid: gone, not an error
+            await db(storage.delete, stored.id)
+            raise HTTPException(status_code=404)
         html = to_html(report)
         # The server's text is escaped, so these tags appear exactly once, ours.
         if html.count("<body>") != 1 or html.count("</body>") != 1:
@@ -256,13 +298,15 @@ def create_app(
         email = form.get("email", "")
         if not valid_email(email):
             return error_page(400, text=EMAIL_BAD)
-        stored = storage.get(report_id)
+        stored = await db(storage.get, report_id)
         if stored is None:
             raise HTTPException(status_code=404)
         wait = app.state.updates_limiter.check(peer_key(request))
         if wait > 0:
             return retry_page(429, UPDATES_LIMITED, wait)
-        storage.add_update(email, stored.host)  # the host is the report's, never the form's
+        await db(
+            storage.add_update, email, stored.host
+        )  # the host is the report's, never the form's
         return page("thanks.html")
 
     app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")

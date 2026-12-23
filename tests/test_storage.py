@@ -1,3 +1,4 @@
+import os
 import re
 import sqlite3
 import zlib
@@ -292,3 +293,50 @@ def test_a_report_larger_than_the_whole_store_is_the_same_named_error(tmp_path, 
     with pytest.raises(ReportTooLarge):
         s.put("a.example", 0, REPORT)
     s.close()
+
+
+# ---------------------------------------------------------------- file, timeout, delete
+
+
+def test_the_database_file_is_private_to_the_owner(tmp_path, clock):
+    s = Storage(tmp_path / "data" / "site.db", clock=clock)
+    s.put("a.example", 0, REPORT)
+    s.close()
+    assert (tmp_path / "data" / "site.db").stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / "data").stat().st_mode & 0o777 == 0o700
+
+
+def test_an_existing_world_readable_file_is_made_private(tmp_path, clock):
+    path = tmp_path / "site.db"
+    path.write_bytes(b"")
+    os.chmod(path, 0o644)
+    Storage(path, clock=clock).close()
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_default_lock_wait_is_two_seconds():
+    import inspect
+
+    assert inspect.signature(Storage).parameters["timeout_s"].default == 2.0
+
+
+def test_a_locked_database_raises_after_the_timeout_not_five_seconds(tmp_path, clock):
+    import time
+
+    s = Storage(tmp_path / "site.db", clock=clock, timeout_s=0.2)
+    blocker = sqlite3.connect(tmp_path / "site.db", isolation_level=None)
+    blocker.execute("begin exclusive")
+    started = time.monotonic()
+    with pytest.raises(sqlite3.OperationalError):
+        s.put("a.example", 0, REPORT)
+    assert time.monotonic() - started < 2
+    blocker.close()
+    s.close()
+
+
+def test_delete_removes_one_report(store):
+    keep = store.put("a.example", 0, REPORT)
+    gone = store.put("b.example", 0, REPORT)
+    store.delete(gone)
+    assert store.get(gone) is None and store.get(keep) is not None
+    store.delete("not an id")  # no error

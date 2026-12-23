@@ -5,6 +5,7 @@ the header name. A report row has the host name of the server that was checked, 
 critical count and the report itself.
 """
 
+import os
 import re
 import secrets
 import sqlite3
@@ -81,14 +82,20 @@ class Storage:
         clock: Callable[[], float] = time.time,
         max_bytes: int = DEFAULT_MAX_BYTES,
         max_report_bytes: int = MAX_REPORT_BYTES,
+        timeout_s: float = 2.0,
     ) -> None:
         path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # The file holds email addresses: create it private, and make an older one private too.
+        os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+        os.chmod(path, 0o600)
         self._clock = clock
         self._max_bytes = max_bytes
         self._max_report_bytes = max_report_bytes
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._db = sqlite3.connect(
+            path, timeout=timeout_s, check_same_thread=False, isolation_level=None
+        )
         self._db.execute("pragma secure_delete = on")
         self._db.executescript(_SCHEMA)
         self.purge()
@@ -145,6 +152,10 @@ class Storage:
             doomed.append(rid)
             total -= size
         self._db.executemany("delete from reports where id = ?", [(r,) for r in doomed])
+
+    def delete(self, report_id: str) -> None:
+        with self._lock:
+            self._db.execute("delete from reports where id = ?", (report_id,))
 
     def get(self, report_id: object) -> StoredReport | None:
         """The report, or None for an unknown, malformed or expired id (all alike)."""
