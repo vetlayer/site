@@ -136,6 +136,27 @@ def install_connect_guard() -> None:
     socket.socket.connect_ex = connect_ex  # type: ignore[method-assign]
 
 
+def forbid_redirects() -> None:
+    """Make every httpx2 client this process builds refuse to follow a redirect.
+
+    The MCP SDK follows redirects that stay on the same origin, up to the client's
+    `max_redirects`; with 0 it hands the redirect response back, vetlayer reports "redirected to
+    a different address" and the visitor is told to use the final URL. Done before the CLI is
+    imported, because vetlayer builds its client by looking up `httpx2.AsyncClient`.
+    """
+    import httpx2
+
+    real = httpx2.AsyncClient
+
+    class NoRedirectClient(real):  # type: ignore[misc, valid-type]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            kwargs["follow_redirects"] = False
+            kwargs["max_redirects"] = 0
+            super().__init__(*args, **kwargs)
+
+    httpx2.AsyncClient = NoRedirectClient  # type: ignore[misc]
+
+
 def _strings(value: Any):
     """Every string in a JSON value, keys included."""
     if isinstance(value, str):
@@ -281,6 +302,7 @@ def handle(raw: str) -> dict[str, Any]:
     if request is None:
         return {"ok": False, "error": BAD_REQUEST}
     install_connect_guard()
+    forbid_redirects()
     try:
         guards.resolve_public(request.host, request.port)
     except guards.Refused as refused:

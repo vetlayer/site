@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.servers import BikeServer
+from tests.servers import BikeServer, TlsBikeServer
 from vetlayer_site import lint_child
 from vetlayer_site.lint_child import echoes_header_value, parse_request
 
@@ -145,23 +145,64 @@ def test_connect_guard_blocks_every_family_and_address_kind(monkeypatch):
 # ---------------------------------------------------------------- what the server can do
 
 
-def test_a_redirect_to_another_origin_is_not_followed():
-    with BikeServer() as elsewhere, BikeServer("redirect") as server:
-        server.redirect_to = f"{elsewhere.url}/followed"
+REDIRECTED = "redirected to a different address; pass the server's final URL to --url."
+
+
+def _redirect_run(location, *, header=True):
+    with BikeServer() as target, BikeServer("redirect") as server:
+        server.redirect_to = location(server, target)
+        req = request_for(server, ("Authorization", HEADER_MARKER) if header else None)
+        out, _ = run_child(req, script=LOOPBACK)
+    return out, server, target
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        lambda server, target: f"http://127.0.0.1:{server.port}/followed",  # same origin
+        lambda server, target: f"http://127.0.0.1:{server.port}/mcp/",  # trailing slash
+        lambda server, target: "/mcp/",  # relative, same origin
+        lambda server, target: f"{target.url}/followed",  # another origin (another port)
+        lambda server, target: f"https://127.0.0.1:{server.port}/mcp",  # another scheme
+        lambda server, target: f"http://localhost:{server.port}/mcp",  # another host name
+    ],
+    ids=["same-origin", "trailing-slash", "relative", "other-origin", "other-scheme", "other-host"],
+)
+def test_no_redirect_is_followed_and_the_visitor_is_told_to_use_the_final_url(where):
+    out, server, target = _redirect_run(where)
+    assert out["ok"] is False
+    assert out["error"] == f"http://127.0.0.1:{server.port} {REDIRECTED}"
+    # the first request (the client probes once, then falls back) is all the server ever gets
+    assert set(server.paths()) == {"/mcp"} and len(server.requests) <= 2
+    assert target.requests == []
+    assert HEADER_MARKER not in json.dumps(out)
+
+
+def test_a_self_signed_certificate_is_refused_and_the_server_sees_no_request(tmp_path):
+    import httpx2
+
+    with TlsBikeServer(tmp_path) as server:
+        # control: the server works for a client that does not verify
+        assert httpx2.get(server.url, verify=False).status_code == 405
+        server.requests.clear()
         out, _ = run_child(request_for(server, ("Authorization", HEADER_MARKER)), script=LOOPBACK)
     assert out["ok"] is False
-    assert set(server.paths()) == {"/mcp"}
-    assert elsewhere.requests == []  # neither the request nor the header went there
+    assert server.requests == []  # the handshake failed, so no HTTP request, and no header, arrived
+    assert HEADER_MARKER not in json.dumps(out)
 
 
-def test_a_same_origin_redirect_loop_ends_and_goes_nowhere_else():
-    # The MCP SDK follows redirects that stay on the same scheme, host and port, a bounded number
-    # of times (trailing-slash normalisation); the connect guard still checks each connection.
-    with BikeServer("redirect") as server:
-        out, _ = run_child(request_for(server), script=LOOPBACK)
-    assert out["ok"] is False
-    assert len(server.requests) <= 100
-    assert set(server.paths()) <= {"/mcp", "/followed"}
+def test_the_child_forbids_redirects_in_the_http_client_it_hands_to_vetlayer():
+    import httpx2
+
+    from vetlayer_site import lint_child
+
+    real = httpx2.AsyncClient
+    try:
+        lint_child.forbid_redirects()
+        client = httpx2.AsyncClient(follow_redirects=True, max_redirects=20)
+        assert client.max_redirects == 0 and client.follow_redirects is False
+    finally:
+        httpx2.AsyncClient = real
 
 
 def test_a_slow_server_ends_at_the_deadline_with_a_fixed_message():
