@@ -340,3 +340,96 @@ def test_delete_removes_one_report(store):
     store.delete(gone)
     assert store.get(gone) is None and store.get(keep) is not None
     store.delete("not an id")  # no error
+
+
+# ---------------------------------------------------------------- latest_critical (the badge)
+
+
+def test_latest_critical_is_none_for_an_unknown_host(store):
+    assert store.latest_critical("nobody.example") is None
+
+
+def test_latest_critical_is_the_newest_report_of_that_host_only(store, clock):
+    store.put("a.example", 5, REPORT)
+    clock.now += 10
+    store.put("b.example", 9, REPORT)
+    clock.now += 10
+    store.put("a.example", 2, REPORT)
+    assert store.latest_critical("a.example") == 2
+    assert store.latest_critical("b.example") == 9
+
+
+def test_latest_critical_zero_is_zero_not_none(store):
+    store.put("a.example", 0, REPORT)
+    assert store.latest_critical("a.example") == 0
+
+
+def test_latest_critical_same_second_later_insert_wins(store):
+    store.put("a.example", 1, REPORT)
+    store.put("a.example", 4, REPORT)
+    store.put("a.example", 3, REPORT)
+    assert store.latest_critical("a.example") == 3
+
+
+def test_latest_critical_ignores_an_expired_row_before_the_purge_runs(store, clock):
+    store.put("a.example", 7, REPORT)
+    clock.now += TTL_SECONDS - 1
+    assert store.latest_critical("a.example") == 7
+    clock.now += 1  # exactly 7 days: gone, as for get()
+    assert store.latest_critical("a.example") is None
+    assert store.count() == 1  # still in the table: the lookup did not delete it
+
+
+def test_latest_critical_falls_back_to_none_not_to_an_older_expired_report(store, clock):
+    store.put("a.example", 7, REPORT)
+    clock.now += TTL_SECONDS - 5
+    store.put("a.example", 1, REPORT)
+    clock.now += 4  # the first is expired, the second is not
+    assert store.latest_critical("a.example") == 1
+
+
+def test_latest_critical_does_not_read_the_report_blob(store, tmp_path):
+    store.put("a.example", 3, REPORT)
+    store._db.execute("update reports set report = x'00ff'")  # not valid zlib
+    assert store.latest_critical("a.example") == 3
+
+
+def test_host_created_index_exists_and_is_used(store):
+    names = {r[1] for r in store._db.execute("pragma index_list(reports)")}
+    assert "reports_host_created" in names
+    plan = " ".join(
+        str(r)
+        for r in store._db.execute(
+            "explain query plan select critical from reports where host = ? and created > ? "
+            "order by created desc, rowid desc limit 1",
+            ("a", 0),
+        )
+    )
+    assert "reports_host_created" in plan
+
+
+def test_an_existing_database_file_without_the_index_gets_it(tmp_path, clock):
+    path = tmp_path / "site.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        create table reports (id text primary key, host text not null, created integer not null,
+            critical integer not null, report blob not null);
+        create index reports_created on reports (created);
+        create table updates (email text not null, host text not null, created integer not null,
+            unique (email, host));
+        """
+    )
+    old.execute(
+        "insert into reports values ('x', 'a.example', ?, 6, ?)",
+        (int(clock.now), zlib.compress(b"{}")),
+    )
+    old.commit()
+    old.close()
+    s = Storage(path, clock=clock)
+    try:
+        names = {r[1] for r in s._db.execute("pragma index_list(reports)")}
+        assert "reports_host_created" in names
+        assert s.latest_critical("a.example") == 6
+    finally:
+        s.close()

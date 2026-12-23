@@ -33,6 +33,7 @@ create table if not exists reports (
     report blob not null
 );
 create index if not exists reports_created on reports (created);
+create index if not exists reports_host_created on reports (host, created);
 create table if not exists updates (
     email text not null,
     host text not null,
@@ -191,6 +192,21 @@ class Storage:
         except (zlib.error, UnicodeDecodeError):
             text = ""  # unreadable: the caller treats an empty report as invalid and deletes it
         return StoredReport(row[0], row[1], row[2], row[3], text)
+
+    def latest_critical(self, host: str) -> int | None:
+        """The critical count of the newest unexpired report for a host, None when there is none.
+
+        Reads only the count, never the report. An expired row counts as none even before the
+        purge deletes it (the same 7 days as get()). In the same second the later insert wins.
+        """
+        cutoff = self._now() - TTL_SECONDS
+        with self._locked():
+            row = self._db.execute(
+                "select critical from reports where host = ? and created > ? "
+                "order by created desc, rowid desc limit 1",
+                (host.lower(), cutoff),
+            ).fetchone()
+        return None if row is None else int(row[0])
 
     def add_update(self, email: str, host: str) -> bool:
         """Remember an address for a host; False when the pair was already there."""
