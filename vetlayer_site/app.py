@@ -412,7 +412,7 @@ def create_app(
             sentence = URL_SENTENCES.get(str(refused), str(refused))
             return landing(
                 400,
-                error=shown_only_if_clean(sentence, secret) or lint_child.COULD_NOT_RUN,
+                error=sentence,
                 bad_url=True,
                 url=echoable_url(typed, secret),
             )
@@ -420,7 +420,7 @@ def create_app(
         try:
             header = header_from_form(name, secret)
         except Refused as refused:
-            sentence = shown_only_if_clean(str(refused), secret) or lint_child.COULD_NOT_RUN
+            sentence = str(refused)
             return landing(400, error=sentence, url=kept, header_open=True, header_name=name)
         if not app.state.slots.try_acquire():
             return retry_page(503, BUSY, 10)

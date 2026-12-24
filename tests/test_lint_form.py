@@ -902,3 +902,12 @@ def test_a_long_address_and_a_long_header_value_are_judged_quickly():
         echoable_url("https://shop.example/" + "%25" * 600, value)
     assert (time.perf_counter() - start) / 6 < 0.1
     assert len(url) <= guards.MAX_URL_LENGTH and len(value) >= 4096
+
+
+def test_a_fixed_refusal_sentence_is_never_swapped_for_the_generic_one_by_a_short_value(make):
+    _, client = make()
+    r = lint(client, url=f"{URL}/mcp", name="", value="value")
+    assert r.status_code == 400
+    assert (
+        form_state(r.text)["error"] == "Choose which header the value belongs to, or clear the value."
+    )
