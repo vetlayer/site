@@ -778,13 +778,16 @@ ENCODED = "a b+c/9secret"
 
 
 def runs_of_eight(secret: str):
+    assert len(secret) >= 8, "a shorter secret would make the check below empty"
     low = secret.lower()
-    return {low[i : i + 8] for i in range(len(low) - 7)}
+    runs = {low[i : i + 8] for i in range(len(low) - 7)}
+    assert runs
+    return runs
 
 
 def assert_no_part_of(html: str, secret: str) -> None:
     page = html.lower()
-    for run in runs_of_eight(secret):
+    for run in runs_of_eight(secret) | runs_of_eight(secret.replace(" ", "+")):
         assert run not in page, run
 
 
@@ -800,7 +803,7 @@ ECHO_CASES = [
     ("crlf", f"https://shop.example/{TOKEN}", f"Bearer {TOKEN}\r\nX: 1", "Authorization"),
     ("host", f"https://{TOKEN}.example/mcp", f"Bearer {TOKEN}", "Authorization"),
     ("twelve", f"https://shop.example/{TOKEN[:12]}", f"Bearer {TOKEN}", "Authorization"),
-    ("plus", "https://shop.example/mcp?k=my+secret+val", "my secret val", "Authorization"),
+    ("plus", "https://shop.example/mcp?k=abc+def+ghi", "abc def ghi", "Authorization"),
     ("api-key", f"https://shop.example/{TOKEN}", TOKEN, "X-API-Key"),
 ]
 
@@ -826,7 +829,7 @@ def test_the_box_is_empty_when_any_decoded_form_holds_the_value(make, url, value
     r = lint(client, url=url, name=name, value=value)
     assert r.status_code in (400, 502)
     assert box_value(r.text) is None
-    assert_no_part_of(r.text, value.split()[-1] if TOKEN in value else "9secret")
+    assert_no_part_of(r.text, TOKEN if TOKEN in value else value)
 
 
 def test_a_normal_failed_run_keeps_an_unrelated_address(make):
