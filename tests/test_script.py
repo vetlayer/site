@@ -4,6 +4,7 @@ request); the suite has no browser."""
 
 # ruff: noqa: F811  (the fixtures are imported from test_lint_routes and used by name)
 
+import inspect
 import re
 import shutil
 from pathlib import Path
@@ -60,7 +61,7 @@ def test_the_source_never_uses(word):
 def test_the_source_has_no_url_no_timer_string_and_is_strict_and_small():
     assert "http" not in SOURCE and "//" not in SOURCE.replace("/*", "").split("*/", 1)[-1]
     assert re.search(r'^"use strict";$', SOURCE, flags=re.M)
-    assert re.findall(r"setTimeout\(\s*(\S)", SOURCE) == ["f"]  # a function, never a string
+    assert re.findall(r"setTimeout\(\s*(\S)", SOURCE) == ["f", "f"]  # two timers, each a function, never a string
     assert len(SOURCE.splitlines()) < 200 and len(SOURCE.encode()) < 8000
 
 
@@ -204,3 +205,14 @@ def test_the_real_pages_have_no_disabled_hidden_or_status_element_either(client)
     html = without_site_script(client.get("/").text)
     assert 'class="copy"' not in html and 'class="busy"' not in html
     assert not [a for t, a in parse(html).tags if "disabled" in a]
+
+
+def test_a_cancelled_navigation_gives_the_form_back_after_a_delay_longer_than_a_run():
+    """Stop fires no pageshow, so the submit handler starts a timer that calls reset."""
+    delay = re.search(r"var GIVE_UP_MS = (\d+);", SOURCE)
+    assert delay, "the delay is named once"
+    run_s = inspect.signature(create_app).parameters["run_timeout_s"].default
+    assert int(delay.group(1)) > run_s * 1000
+    submit = SOURCE.split('form.addEventListener("submit"')[1].split("});")[0]
+    assert re.search(r"setTimeout\(function \(\) \{\s*reset\(\);\s*\}, GIVE_UP_MS\)", submit)
+    assert "clearTimeout(giveUp)" in SOURCE.split("function reset()")[1].split("form.addEventListener")[0]

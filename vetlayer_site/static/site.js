@@ -8,6 +8,8 @@
   var RUNNING = "Reading the tool list";
   var BUSY = "Asking the server for its tool list. A run stops after 8 seconds if there is no answer.";
 
+  var GIVE_UP_MS = 15000; /* longer than a run's 10 second deadline */
+
   function watchForm(form) {
     var button = form.querySelector(".ask-row button[type=submit]");
     var row = form.querySelector(".ask-row");
@@ -23,8 +25,11 @@
     var describedby = input ? input.getAttribute("aria-describedby") : null;
     var busy = null;
     var sending = false;
+    var giveUp = null;
 
     function reset() {
+      clearTimeout(giveUp);
+      giveUp = null;
       sending = false;
       button.disabled = false;
       button.textContent = label;
@@ -61,6 +66,10 @@
       busy.setAttribute("role", "status");
       busy.textContent = BUSY;
       row.parentNode.insertBefore(busy, row.nextSibling);
+      /* Stop cancels the navigation and fires no pageshow, so give the form back */
+      giveUp = setTimeout(function () {
+        reset();
+      }, GIVE_UP_MS);
     });
 
     /* the back button, the page cache and Firefox's restored form state */
