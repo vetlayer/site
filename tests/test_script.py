@@ -143,7 +143,8 @@ def test_the_example_and_the_stored_report_have_no_script(make, client):
     for path, c in (("/example", client), (location, lint_client)):
         r = c.get(path)
         assert r.status_code == 200
-        assert "<script" not in r.text.lower(), path
+        assert "<script" not in without_site_script(r.text).lower(), path
+        assert r.text.count(SITE_SCRIPT) == 1, path
 
 
 # ---------------------------------------------------------------- with the file missing

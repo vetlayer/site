@@ -200,14 +200,14 @@ def test_the_header_value_in_the_host_is_not_shown(make):
 
 def test_the_page_is_rendered_in_a_worker_thread_on_post_and_on_get(make, monkeypatch):
     seen = []
-    real = app_module.to_html
+    real = app_module.report_sections
 
-    def spy(report):
+    def spy(report, **kw):
         seen.append(threading.current_thread() is not threading.main_thread())
-        return real(report)
+        return real(report, **kw)
 
     _, client = make()  # the example page is built here, at startup, on the main thread
-    monkeypatch.setattr(app_module, "to_html", spy)
+    monkeypatch.setattr(app_module, "report_sections", spy)
     rid = report_id(lint(client))
     assert client.get(f"/lint/{rid}").status_code == 200
     assert seen == [True, True]

@@ -23,10 +23,9 @@ def number_word(n: int) -> str:
     return WORDS[n - 1] if 1 <= n <= 9 else str(n)
 
 
-def fix_sentence(message: str) -> str:
-    """The part of a finding's message after the first ": ", as a sentence."""
-    _, sep, fix = message.partition(": ")
-    text = (fix if sep else message).strip()
+def fix_sentence(fix: str) -> str:
+    """A finding's `fix` field as a sentence: a capital first letter and a full stop."""
+    text = fix.strip()
     text = text[:1].upper() + text[1:]
     return text if text.endswith(".") else text + "."
 
@@ -96,7 +95,7 @@ def _card(surface: Surface, report: Report) -> Card | None:
             description=tool.description,
             parameters=tuple(str(name) for name in declared),
             required=tuple(str(name) for name in required),
-            fix=fix_sentence(found.message),
+            fix=fix_sentence(found.fix),
         )
     return None
 

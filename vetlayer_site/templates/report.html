@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_mail.html" import mail_form %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{{ sections | safe }}
+<section class="closing pine"><div class="wrap"><div class="next">
+<div><h2 class="h2">Five rules need more than a tool list</h2>
+<p>R8, R10, R12 and R14 are decided from recorded sessions, and R13 from your playbooks. A URL cannot show either, so this report leaves them open.</p>
+<a class="more" href="/rules#r8">See what those five check</a></div>
+{{ mail_form(report_id, expires) }}
+</div></div></section>
+{% endblock %}

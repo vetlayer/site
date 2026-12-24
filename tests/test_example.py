@@ -18,7 +18,6 @@ from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.settings import Settings
 
 ROOT = Path(__file__).resolve().parent.parent
-HEADER = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
 
 
 @pytest.fixture(scope="module")
@@ -175,10 +174,22 @@ def test_the_rules_page_follows_the_example_it_is_given(content_dir, data_dir, t
 def test_the_fix_has_a_capital_and_a_full_stop(tmp_path):
     from vetlayer_site.example import fix_sentence
 
-    assert fix_sentence("what: do it") == "Do it."
-    assert fix_sentence("what: do it.") == "Do it."
-    assert fix_sentence("what: add: a thing") == "Add: a thing."
-    assert fix_sentence("no colon here") == "No colon here."
+    assert fix_sentence("do it") == "Do it."
+    assert fix_sentence("do it.") == "Do it."
+    assert fix_sentence(" add a thing ") == "Add a thing."
+    # the text is not split at a colon any more: it is the finding's `fix` field, whole
+    assert fix_sentence("what: do it") == "What: do it."
+    assert fix_sentence("add: a thing") == "Add: a thing."
+
+
+def test_the_card_fix_is_the_findings_fix_field_not_its_message(example):
+    found = next(f for f in example.report.findings if f.rule == "R9" and f.tool == "delete_ticket")
+    assert ":" in found.message and found.message != found.fix
+    assert example.card.fix == found.fix[:1].upper() + found.fix[1:] + "."
+
+
+def test_the_card_reads_the_top_level_findings_only(example):
+    assert all(not hasattr(t, "findings") for t in example.report.tools)
 
 
 @pytest.mark.parametrize(
@@ -193,15 +204,15 @@ def test_numbers_one_to_nine_are_words_and_others_numerals(n, word):
 # ---------------------------------------------------------------- the route
 
 
-def test_example_is_200_with_the_renderers_page_and_the_small_header(client, example):
+def test_example_is_200_with_the_layout_and_the_reports_sections(client, example):
     r = client.get("/example")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")
     assert "bikeshop" in r.text
-    assert r.text.count(HEADER) == 1
-    assert r.text.index("<body>") < r.text.index(HEADER)
-    assert "Anyone with this link" not in r.text and "/updates" not in r.text
-    assert "kept for up to" not in r.text
+    assert 'class="mast"' in r.text and "/static/site.css" in r.text
+    assert r.text.count('<section class="closing pine">') == 1
+    assert "Anyone with this link" not in r.text and "kept for up to" not in r.text
+    assert 'name="report"' not in r.text
     assert_security_headers(r)
 
 

@@ -463,7 +463,7 @@ def test_page_has_the_site_header_expiry_note_and_updates_form_exactly_once(make
     html = client.get(f"/lint/{rid}").text
     assert html.count("<body>") == 1 and html.count("</body>") == 1
     assert html.index("<body>") < html.index('href="/rules"')
-    assert html.count('<a href="/">Vetlayer</a>') == 1
+    assert html.count('class="brand" href="/"') == 1
     expires = "2023-11-21 22:13 UTC"  # 1_700_000_000 + 7 days
     assert (
         html.count(
@@ -472,7 +472,6 @@ def test_page_has_the_site_header_expiry_note_and_updates_form_exactly_once(make
         )
         == 1
     )
-    assert html.count("7 days") == 1
     assert "kept for 7 days" not in html
     assert (
         html.count(
@@ -493,21 +492,16 @@ def test_page_has_the_site_header_expiry_note_and_updates_form_exactly_once(make
     assert email and email[0]["type"] == "email" and email[0].get("maxlength") == "254"
 
 
-def test_the_pages_own_csp_does_not_block_the_form(make):
+def test_the_page_has_no_policy_of_its_own_and_the_header_allows_the_form(make):
     _, client = make()
     r = client.get(f"/lint/{report_id(lint(client))}")
-    meta = [a for t, a in parse(r.text).tags if t == "meta" and a.get("http-equiv")]
-    assert len(meta) == 1
-    page_policy = {d.split()[0]: d.split()[1:] for d in meta[0]["content"].split(";") if d.strip()}
+    assert [a for t, a in parse(r.text).tags if t == "meta" and a.get("http-equiv")] == []
+    assert "<style" not in r.text and " style=" not in r.text
     header_policy = {
         d.split()[0]: d.split()[1:] for d in SECURITY_HEADERS["content-security-policy"].split(";")
     }
-    # form-action does not fall back to default-src, so the page's policy leaves it to the header
-    assert "form-action" not in page_policy
     assert header_policy["form-action"] == ["'self'"]
-    # inline styles work under both: each policy allows 'unsafe-inline'
-    assert "'unsafe-inline'" in page_policy["style-src"]
-    assert "'unsafe-inline'" in header_policy["style-src"]
+    assert header_policy["style-src"] and header_policy["script-src"] == ["'self'"]
 
 
 @pytest.fixture
@@ -529,10 +523,12 @@ def test_a_hostile_server_name_cannot_break_out_of_the_page(make, aim):
         rid = report_id(lint(client))
     html = client.get(f"/lint/{rid}").text
     assert html.count("<body>") == 1 and html.count("</body>") == 1
-    assert "<script" not in html.lower()
+    assert (
+        "<script" not in html.replace('<script src="/static/site.js" defer></script>', "").lower()
+    )
     assert "&lt;/body&gt;&lt;script&gt;" in html
     for tag, attrs in parse(html).tags:
-        assert tag not in {"script", "iframe", "object", "embed", "img", "link"}
+        assert tag not in {"iframe", "object", "embed", "img"}
         assert not any(name.startswith("on") for name in attrs)
         for name in ("src", "action", "data", "srcset", "poster"):
             if name in attrs:
@@ -1329,6 +1325,7 @@ def test_report_page_says_badges_are_per_host_on_request_and_this_report_changes
     _, client = make()
     html = client.get(f"/lint/{report_id(lint(client))}").text
     note = "Badges are enabled per host, on request; this report does not change any badge."
-    assert html.count(f"Anyone with this link can open it. {note}</p>") == 1
+    assert html.count(f"<p>{note}</p>") == 1
+    assert html.count("Anyone with this link can open it.</p>") == 1
     assert "public badge" not in html
-    assert html.count("7 days") == 1
+    assert html.count("kept for up to 7 days") == 2  # the meta line and the retention sentence

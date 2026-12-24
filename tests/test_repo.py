@@ -130,7 +130,7 @@ def test_the_docs_say_where_an_address_can_come_from():
 
 
 def test_readme_says_the_report_form_also_sends_the_reports_id():
-    form = (ROOT / "vetlayer_site" / "templates" / "report_footer.html").read_text()
+    form = (ROOT / "vetlayer_site" / "templates" / "_mail.html").read_text()
     assert 'name="report"' in form
     readme = (ROOT / "README.md").read_text()
     assert "Nothing else is sent" not in readme
