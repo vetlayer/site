@@ -77,7 +77,7 @@ The host is shared by all paths and ports on it, so the badge is for the most re
 `data/site.db` (SQLite) holds two tables. Nothing about a visitor is kept except an email address they choose to give: no IP address, no URL (its path can hold a key), no header and not even the header name.
 
 - `reports`: a random id, the host name of the checked server, the time, the number of critical findings, the source (`visitor`, `scanner` or `owner`; a database made before the column existed has all its rows as `visitor`) and the report as compressed JSON. A report is kept for up to 7 days (until its creation time plus 7 days at the latest; the size cap can remove it sooner, visitor reports first, oldest first) and is never served after that. Expired reports are deleted at startup, on every insert and once an hour. A single report is capped at 64 KiB compressed (a large real one is about 16 KiB); a bigger one is not stored. Anyone with the link can open it; the report is not listed anywhere and is marked `noindex`. Only a `scanner` or `owner` report can show on a badge (above); a visitor's report never does, so a visitor's check is never shown to anyone but the person with its link.
-- `updates`: an email address, a host name and the time, only when a visitor submits the form on a report page. They are kept until the maintainer deletes them.
+- `updates`: an email address, a host name and the time. An address comes from one of two forms. From the form on a report page it is kept with the host name of that report. From the form on the homepage it is kept with the time only, and the host column is empty. The same address from both places is two rows. Nothing else is sent with either form or kept. They are kept until the maintainer deletes them.
 
 ## Deploy
 
