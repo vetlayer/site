@@ -152,7 +152,208 @@ def test_a_short_page_ends_in_the_pine_of_the_footer():
     )
 
 
+# ---------------------------------------------------------------- layout and type, rule by rule
+
+
+def _split_top(text: str, sep: str = ",") -> list[str]:
+    parts, depth, start = [], 0, 0
+    for i, c in enumerate(text):
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == sep and depth == 0:
+            parts.append(text[start:i])
+            start = i + 1
+    parts.append(text[start:])
+    return [" ".join(p.split()) for p in parts if p.strip()]
+
+
+def parse_rules(css: str = CSS_NO_COMMENTS):
+    """(scope, [selectors], {property: value}) for every style rule. The scope is "" at the top
+    level and the text of the at-rule ("(max-width: 640px)", "@supports ...") inside one."""
+    found = []
+
+    def walk(text: str, scope: str) -> None:
+        i = 0
+        while (j := text.find("{", i)) >= 0:
+            head, depth, k = text[i:j].strip(), 1, j + 1
+            while depth:
+                depth += {"{": 1, "}": -1}.get(text[k], 0)
+                k += 1
+            body = text[j + 1 : k - 1]
+            if head.startswith("@media"):
+                walk(body, head.removeprefix("@media").strip())
+            elif head.startswith("@supports"):
+                walk(body, head)
+            elif not head.startswith("@"):
+                decls = {}
+                for d in body.split(";"):
+                    if ":" in d:
+                        name, _, value = d.partition(":")
+                        decls[name.strip()] = " ".join(value.split())
+                found.append((scope, _split_top(head), decls))
+            i = k
+
+    walk(css, "")
+    return found
+
+
+RULES = parse_rules()
+M = "(max-width: 640px)"
+
+
+def declared(scope: str, selector: str, prop: str, value: str) -> bool:
+    return any(
+        s == scope and selector in sels and decls.get(prop) == value for s, sels, decls in RULES
+    )
+
+
+def test_the_css_parser_finds_the_known_rules():
+    assert declared("", ".chip", "border-radius", "5px")
+    assert declared(M, ".wrap", "width", "calc(100% - 40px)")
+    assert not declared("", ".wrap", "width", "calc(100% - 40px)")
+
+
+# (scope, selector, property, value): the type table of tokens.md, base and at 640px and under.
+TYPE = [
+    ("", "body", "font", "400 17px/1.5 var(--sans)"),
+    ("", ".h1", "font-size", "76px"),
+    ("", ".h1", "line-height", "1"),
+    ("", ".h1", "font-weight", "800"),
+    ("", ".h1", "letter-spacing", "-.024em"),
+    (M, ".h1", "font-size", "40px"),
+    ("", ".h1.md", "font-size", "58px"),
+    ("", ".h1.md", "line-height", "1.03"),
+    (M, ".h1.md", "font-size", "34px"),
+    ("", ".h1.sm", "font-size", "46px"),
+    ("", ".h1.sm", "line-height", "1"),
+    ("", ".h1.sm", "letter-spacing", "-.018em"),
+    (M, ".h1.sm", "font-size", "31px"),
+    ("", ".h2", "font-size", "34px"),
+    ("", ".h2", "line-height", "1.12"),
+    ("", ".h2", "font-weight", "700"),
+    ("", ".h2", "letter-spacing", "-.012em"),
+    (M, ".h2", "font-size", "26px"),
+    ("", ".lead", "font-size", "38px"),
+    ("", ".lead", "line-height", "1.1"),
+    ("", ".lead", "font-weight", "700"),
+    ("", ".lead", "letter-spacing", "-.014em"),
+    (M, ".lead", "font-size", "26px"),
+    ("", ".big", "font-size", "38px"),
+    (M, ".big", "font-size", "26px"),
+    ("", ".h3", "font-size", "20px"),
+    ("", ".h3", "line-height", "1.25"),
+    ("", ".h3", "font-weight", "700"),
+    ("", ".lede", "font-size", "21px"),
+    ("", ".lede", "line-height", "1.45"),
+    (M, ".lede", "font-size", "18px"),
+    ("", ".mono", "font-size", ".88em"),
+    ("", ".stats dd", "font-size", "32px"),
+    ("", ".stats dd", "line-height", "1.15"),
+    ("", ".stats dd", "font-family", "var(--mono)"),
+    (M, ".stats dd", "font-size", "26px"),
+    ("", ".digest dd", "font-size", "32px"),
+    ("", ".digest dd", "line-height", "1.15"),
+    ("", ".digest dd", "font-family", "var(--mono)"),
+    (M, ".digest dd", "font-size", "26px"),
+]
+
+
+@pytest.mark.parametrize(("scope", "selector", "prop", "value"), TYPE)
+def test_the_type_table(scope, selector, prop, value):
+    assert declared(scope, selector, prop, value), f"{scope} {selector} {{ {prop}: {value} }}"
+
+
+@pytest.mark.parametrize("selector", [".h1", ".h2", ".lead", ".big"])
+def test_balanced_headlines(selector):
+    assert declared("", selector, "text-wrap", "balance") or any(
+        selector in sels and d.get("text-wrap") == "balance" for s, sels, d in RULES if s == ""
+    )
+
+
+def test_tracking_does_not_change_on_phones():
+    for scope, sels, decls in RULES:
+        if scope == M and any(s.startswith(".h1") or s.startswith(".h2") for s in sels):
+            assert "letter-spacing" not in decls, sels
+
+
+# corners: 12px panels and the form, 10px small cards, 8px tiles and the command block,
+# 6px buttons and inputs, 5px chips
+CORNERS = [
+    *[(s, "12px") for s in (".ask", ".start", ".card", ".panel", ".rec", ".tools", ".mail", ".legend")],
+    *[(s, "10px") for s in (".rc",)],
+    *[(s, "8px") for s in ("a.tile", ".cmd", ".seg")],
+    *[(s, "6px") for s in (".btn", ".field", ".cmd .copy")],
+    *[(s, "5px") for s in (".chip",)],
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("selector", "radius"), CORNERS)
+def test_corners(selector, radius):
+    assert declared("", selector, "border-radius", radius), selector
+
+
+def test_the_form_grid_has_the_wide_and_the_phone_order():
+    wide = '"lab lab" "in btn" "under under" "help help" "hdr hdr"'
+    phone = '"lab" "in" "under" "hdr" "btn" "help"'
+    assert declared("", ".ask", "grid-template-areas", wide)
+    assert declared(M, ".ask", "grid-template-areas", phone)
+
+
+def test_the_header_option_sits_at_the_right_end_of_the_helper_line_and_then_in_flow():
+    assert declared("", ".ask .hdr summary", "position", "absolute")
+    assert declared("", ".ask .hdr summary", "right", "0")
+    assert declared("", ".ask .hdr summary", "bottom", "100%")
+    assert declared(M, ".ask .hdr summary", "position", "static")
+
+
+def test_long_text_wraps_inside_its_box():
+    wrapping = {
+        sel
+        for scope, sels, decls in RULES
+        if scope == "" and decls.get("overflow-wrap") == "anywhere"
+        for sel in sels
+    }
+    assert {
+        "h1", "h2", "h3", ".lede", ".lead", ".sub", "p", "li", "td", "th", "dd", "dt", ".tn",
+        ".rid", "summary", ".chip", ".meta", ".names code",
+    } <= wrapping  # fmt: skip
+
+
+def test_no_view_is_hidden_outside_the_has_guard():
+    views = [(s, sels, d) for s, sels, d in RULES if any(".view" in x for x in sels)]
+    assert views
+    for scope, sels, decls in views:
+        if not scope.startswith("@supports"):
+            assert decls.get("display") != "none", sels
+    assert any(
+        s.startswith("@supports") and d.get("display") == "none" for s, _, d in views
+    )  # and the guarded rule that does hide them is there
+
+
 def test_nothing_on_the_alternate_band_uses_faint():
-    # --faint falls to 4.1 on --ground2; the only user of that band is the run line section.
-    for rule in re.findall(r"\.step\b[^{]*{([^}]*)}", CSS_NO_COMMENTS):
-        assert "--faint" not in rule
+    # --faint falls to 4.1 on --ground2: text on the band uses --soft. The band's own rules and
+    # the run line steps never set it. (tests/test_landing.py checks every class the landing
+    # page puts inside the band against every rule that does set it.)
+    banded = [
+        (sels, decls)
+        for _, sels, decls in RULES
+        if any(re.match(r"\.(sec\.tint|step)(?![\w-])", s) for s in sels)
+    ]
+    assert any(".sec.tint" in sels for sels, _ in banded)
+    for sels, decls in banded:
+        assert all("--faint" not in v for v in decls.values()), sels
+
+
+# focus: the ring must be visible on every ground and must not be cut off
+
+
+def test_the_focus_ring_on_the_command_block_is_light():
+    assert declared("", ".cmd :focus-visible", "outline-color", "var(--code-ink)")
+
+
+def test_nothing_that_holds_focusable_rows_clips_its_ring():
+    for _scope, sels, decls in RULES:
+        if any(s in {".rec", ".tools"} for s in sels):
+            assert decls.get("overflow") != "hidden", sels

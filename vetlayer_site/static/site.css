@@ -129,7 +129,7 @@ body {
 :where(a) { color: var(--link); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 :where(code), .mono { font-family: var(--mono); font-size: .88em; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-h1, h2, h3, .lede, .lead, .sub, p, li, td, th, dd, dt, .tn, .rid, summary, .chip, .meta {
+h1, h2, h3, .lede, .lead, .sub, p, li, td, th, dd, dt, .tn, .rid, summary, .chip, .meta, .names code {
   overflow-wrap: anywhere;
 }
 .wrap { width: min(1180px, 100% - 128px); margin-inline: auto; }
@@ -279,7 +279,8 @@ a.btn { color: var(--on-accent); text-decoration: none; display: inline-block; }
 .cmd pre { margin: 0; flex: 1; min-width: 0; font: 400 15.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 0; }
 .cmd code { font: inherit; user-select: all; }
 .cmd .p { color: var(--code-dim); user-select: none; }
-.cmd .copy { appearance: none; border: 1.5px solid var(--code-dim); border-radius: 5px; background: transparent; color: var(--code-ink); font: 700 14px/1 var(--sans); padding: 9.5px 12.5px; cursor: pointer; align-self: flex-start; }
+.cmd :focus-visible { outline-color: var(--code-ink); }
+.cmd .copy { appearance: none; border: 1.5px solid var(--code-dim); border-radius: 6px; background: transparent; color: var(--code-ink); font: 700 14px/1 var(--sans); padding: 9.5px 12.5px; cursor: pointer; align-self: flex-start; }
 .builder { display: grid; grid-template-columns: repeat(3, auto) 1fr; gap: 10px 44px; margin-top: 22px; }
 .builder fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .builder legend { font-size: 14.5px; font-weight: 700; color: var(--soft); padding: 0; margin-bottom: 8px; }
@@ -381,7 +382,7 @@ a.tile.t-need { background: transparent; border: 1.5px dashed var(--line2); }
 }
 .more-rows { margin-top: 12px; font-size: 15px; }
 .more-rows summary { cursor: pointer; font-weight: 700; color: var(--link); }
-.rec { background: var(--sheet); border: 1.5px solid var(--line); border-radius: 12px; margin-top: 22px; overflow: hidden; }
+.rec { background: var(--sheet); border: 1.5px solid var(--line); border-radius: 12px; margin-top: 22px; }
 .rec-head, .rec-row > summary, .rec-row.flat { display: grid; grid-template-columns: 56px 1fr 196px 150px 28px; gap: 0 16px; align-items: center; padding: 13px 22px; }
 .rec-head { font-size: 14px; color: var(--soft); border-bottom: 2px solid var(--ink); padding-top: 16px; padding-bottom: 10px; }
 .rec-row { border-bottom: 1px solid var(--line); }
@@ -395,6 +396,8 @@ a.tile.t-need { background: transparent; border: 1.5px dashed var(--line2); }
 .chev { width: 9px; height: 9px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg); justify-self: center; margin-top: -4px; }
 details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
 .rec-body { padding: 6px 22px 24px 94px; background: var(--sheet2); border-top: 1px solid var(--line); }
+/* the lists do not clip their children (that would cut the focus ring), so the last open body rounds its own corners */
+.rec-row:last-child .rec-body, .tool:last-child .tool-body { border-radius: 0 0 10.5px 10.5px; }
 .rec-body > p { max-width: 76ch; padding-top: 14px; }
 .rec-body .fix { color: var(--soft); }
 .rec-body .rlink { font-size: 15px; }
@@ -404,7 +407,7 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
 .ev td:first-child { max-width: 28ch; }
 .names { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 14px; }
 .names code { font-size: 14px; color: var(--ink); background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; }
-.tools { background: var(--sheet); border: 1.5px solid var(--line); border-radius: 12px; margin-top: 22px; overflow: hidden; }
+.tools { background: var(--sheet); border: 1.5px solid var(--line); border-radius: 12px; margin-top: 22px; }
 .tool { border-bottom: 1px solid var(--line); }
 .tool:last-child { border-bottom: 0; }
 .tool > summary { display: grid; grid-template-columns: 230px 1fr auto 28px; gap: 0 16px; align-items: center; padding: 14px 22px; cursor: pointer; list-style: none; }
@@ -474,7 +477,7 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   .nav { gap: 20px; font-size: 15px; flex-wrap: wrap; }
   h1 { font-size: 31px; }
   h2 { font-size: 26px; }
-  .h1 { font-size: 40px; letter-spacing: -.02em; }
+  .h1 { font-size: 40px; }
   .h1.md { font-size: 34px; }
   .h1.sm { font-size: 31px; }
   .h2, .prose h1, .prose h2 { font-size: 26px; }

@@ -11,7 +11,7 @@ from vetlayer.render import Report, build_report
 from vetlayer.rules import RULES, run
 from vetlayer.surface import Surface, load_file
 
-EXAMPLE_FILE = Path(__file__).resolve().parent / "example" / "bikeshop.json"
+EXAMPLE_FILE = Path(__file__).resolve().parent / "example_data" / "bikeshop.json"
 CARD_RULE = "R9"
 CARD_TOOL = "delete_ticket"
 WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")

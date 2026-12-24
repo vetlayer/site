@@ -26,7 +26,7 @@ def example():
 
 
 def test_the_saved_list_is_inside_the_package_folder():
-    assert EXAMPLE_FILE == ROOT / "vetlayer_site" / "example" / "bikeshop.json"
+    assert EXAMPLE_FILE == ROOT / "vetlayer_site" / "example_data" / "bikeshop.json"
     assert json.loads(EXAMPLE_FILE.read_text())["server_name"] == "bikeshop"
 
 
@@ -39,7 +39,7 @@ def test_the_saved_list_ships_in_the_wheel(tmp_path):
         capture_output=True,
     )
     (wheel,) = out.glob("*.whl")
-    assert "vetlayer_site/example/bikeshop.json" in zipfile.ZipFile(wheel).namelist()
+    assert "vetlayer_site/example_data/bikeshop.json" in zipfile.ZipFile(wheel).namelist()
 
 
 def test_the_counts_are_worked_out_from_the_report(example):
