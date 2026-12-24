@@ -224,12 +224,14 @@ def test_the_disk_is_2_gb_in_fly_toml_and_in_the_create_command():
     assert _fly()["vm"][0]["memory"] == "1gb"  # memory is a different setting and stays
 
 
-def test_the_disk_is_more_than_twice_the_store_cap():
+def test_the_disk_is_twice_the_store_cap_with_room_to_spare():
     size = _fly()["mounts"][0]["initial_size"]
     assert size.endswith("gb")
     disk = int(size[:-2]) * 1024**3
     cap = int(_fly().get("env", {}).get("VETLAYER_SITE_MAX_STORE_BYTES", DEFAULT_MAX_BYTES))
-    assert disk > 2 * cap, "raise the disk before the cap"
+    # Room to spare is a quarter on top: 1 GB for a 500 MiB cap is over twice the cap by 24 MiB
+    # only, and deleting a full store was measured at about 1,053 MB before any other file.
+    assert disk >= 2.5 * cap, "raise the disk before the cap"
     create = re.search(r"--size (\d+) ", _read("DEPLOY.md"))
     assert create and int(create.group(1)) * 1024**3 == disk  # the two sizes agree
 
