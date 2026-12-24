@@ -120,3 +120,18 @@ def test_readme_says_the_size_cap_deletes_visitor_reports_first():
     readme = (ROOT / "README.md").read_text()
     assert readme.count("visitor reports first, oldest first") == 1
     assert "visitor reports are deleted first, oldest first" in readme
+
+
+def test_the_docs_say_where_an_address_can_come_from():
+    for name in ("README.md", "DEPLOY.md"):
+        text = (ROOT / name).read_text()
+        assert "a report page" in text and "the homepage" in text, name
+        assert "the host column is empty" in text, name
+
+
+def test_readme_says_the_report_form_also_sends_the_reports_id():
+    form = (ROOT / "vetlayer_site" / "templates" / "report_footer.html").read_text()
+    assert 'name="report"' in form
+    readme = (ROOT / "README.md").read_text()
+    assert "Nothing else is sent" not in readme
+    assert "also sends the report's id" in readme

@@ -719,6 +719,162 @@ def test_the_thank_you_is_identical_for_a_new_and_a_repeated_address(make, clock
     assert app.state.storage.update_count() == 1
 
 
+# ---------------------------------------------------------------- updates from the homepage
+# A request with no `report` field at all is the homepage form: the address and the time only.
+
+
+@pytest.mark.parametrize(
+    "email",
+    ["", "nope", "a@b", "a b@example.com", "a@@example.com", "a@example.com\n", "x" * 250 + "@e.com"],
+)
+def test_homepage_bad_emails_are_400_and_not_echoed(make, email):
+    app, client = make()
+    r = client.post("/updates", data={"email": email + EMAIL_MARKER})
+    assert r.status_code == 400
+    assert EMAIL_MARKER not in r.text
+    assert app.state.storage.update_count() == 0
+
+
+def test_homepage_form_shares_the_limiter_with_the_report_form(make, clocks):
+    app, client = make()
+    rid = make_report(client)
+    r = client.post("/updates", data={"email": "a@example.com"})
+    assert r.status_code == 200
+    assert app.state.updates_limiter._windows == ((10.0, 1), (3600.0, 20))
+    # an address from a report counts with the one from the homepage
+    r = client.post("/updates", data={"report": rid, "email": "b@example.com"})
+    assert r.status_code == 429 and int(r.headers["retry-after"]) >= 1
+    clocks.advance(11)
+    assert client.post("/updates", data={"report": rid, "email": "b@example.com"}).status_code == 200
+    r = client.post("/updates", data={"email": "c@example.com"})
+    assert r.status_code == 429 and int(r.headers["retry-after"]) >= 1
+    assert app.state.storage.update_count() == 2
+
+
+def test_twenty_homepage_addresses_an_hour_is_the_most(make, clocks):
+    app, client = make()
+    for i in range(20):
+        assert client.post("/updates", data={"email": f"p{i}@example.com"}).status_code == 200, i
+        clocks.advance(11)
+    r = client.post("/updates", data={"email": "p21@example.com"})
+    assert r.status_code == 429 and 1 <= int(r.headers["retry-after"]) <= 3600
+    assert app.state.storage.update_count() == 20
+
+
+def test_homepage_wrong_content_type_and_repeated_email_field(make):
+    app, client = make()
+    assert client.post("/updates", json={"email": "a@example.com"}).status_code == 415
+    r = client.post(
+        "/updates",
+        content="email=a@example.com&email=b@example.com",
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    assert r.status_code == 400
+    assert app.state.storage.update_count() == 0
+
+
+@pytest.mark.parametrize("report", ["", "short", "b" * 22, "../" * 8])
+def test_a_report_field_that_is_present_but_not_a_live_report_is_still_404(make, report):
+    app, client = make()
+    r = client.post("/updates", data={"report": report, "email": "a@example.com"})
+    assert r.status_code == 404
+    assert app.state.storage.update_count() == 0
+
+
+def test_a_present_report_field_that_has_expired_is_404_not_the_homepage_path(make, clocks):
+    app, client = make()
+    rid = make_report(client)
+    clocks.advance(TTL_SECONDS)
+    assert client.post("/updates", data={"report": rid, "email": "a@example.com"}).status_code == 404
+    assert app.state.storage.update_count() == 0
+
+
+def test_a_locked_database_is_503_for_the_homepage_form(content_dir, data_dir, clocks, locked):
+    lock, unlock = locked
+    app = make_short_timeout(content_dir, data_dir, clocks)
+    client = TestClient(app, follow_redirects=False, raise_server_exceptions=False)
+    lock()
+    try:
+        r = client.post("/updates", data={"email": "a@example.com"})
+    finally:
+        unlock()
+    assert r.status_code == 503 and int(r.headers["retry-after"]) >= 1
+    assert "a@example.com" not in r.text
+    clocks.advance(11)
+    assert client.post("/updates", data={"email": "a@example.com"}).status_code == 200
+
+
+def test_the_homepage_form_logs_nothing(make, caplog, capfd):
+    caplog.set_level(logging.DEBUG)
+    _, client = make()
+    assert client.post("/updates", data={"email": f"{EMAIL_MARKER}@example.com"}).status_code == 200
+    seen = capfd.readouterr()
+    assert EMAIL_MARKER not in caplog.text + seen.out + seen.err
+    assert [r for r in caplog.records if r.name.startswith("vetlayer_site")] == []
+
+
+def test_the_homepage_form_stores_the_address_and_the_time_and_nothing_else(make, clocks):
+    app, client = make()
+    r = client.post(
+        "/updates",
+        data={
+            "email": "Visitor@Example.COM",
+            "host": "evil.example",
+            "url": "https://secret.example/mcp?key=k",
+            "name": "Visitor Name",
+        },
+    )
+    assert r.status_code == 200
+    db = app.state.storage._db
+    assert db.execute("select email, host, created from updates").fetchall() == [
+        ("visitor@example.com", "", int(clocks.wall))
+    ]
+    cols = [r[1] for r in db.execute("pragma table_info(updates)")]
+    assert cols == ["email", "host", "created"]
+    everything = b"".join(
+        str(v).encode() for row in db.execute("select * from updates") for v in row
+    )
+    for needle in ("evil.example", "secret.example", "Visitor Name", "key=k"):
+        assert needle.encode() not in everything
+    assert "evil.example" not in r.text and "visitor@example.com" not in r.text.lower()
+
+
+def test_the_query_string_is_never_read_as_the_form(make):
+    # an address in a URL can end up in a proxy's log, so only the body counts
+    app, client = make()
+    rid = make_report(client)
+    r = client.post("/updates?email=a@example.com", data={"x": "1"})
+    assert r.status_code == 400
+    assert app.state.storage.update_count() == 0
+    r = client.post(f"/updates?report={rid}", data={"email": "a@example.com"})
+    assert r.status_code == 200
+    rows = app.state.storage._db.execute("select email, host from updates")
+    assert rows.fetchall() == [("a@example.com", "")]
+
+
+def test_the_thank_you_is_the_same_for_both_forms_and_for_repeats(make, clocks):
+    app, client = make()
+    rid = make_report(client)
+    pages = []
+    for data in (
+        {"email": "a@example.com"},
+        {"email": "A@example.com"},
+        {"report": rid, "email": "a@example.com"},
+        {"report": rid, "email": "z@example.com"},
+    ):
+        clocks.advance(11)
+        r = client.post("/updates", data=data)
+        assert r.status_code == 200
+        pages.append(r.text)
+    assert len(set(pages)) == 1
+    rows = app.state.storage._db.execute("select email, host from updates order by rowid")
+    assert rows.fetchall() == [
+        ("a@example.com", ""),
+        ("a@example.com", "shop.example"),
+        ("z@example.com", "shop.example"),
+    ]
+
+
 # ---------------------------------------------------------------- healthz, lifespan, settings
 
 

@@ -69,5 +69,8 @@
 <div><h2 class="h2">What we found on real servers</h2>
 <p class="sub">We linted three real public servers, with 11, 47 and 139 tools. Every one had at least one critical finding. On the largest, 93 of the 139 tools look like writes with no step where a person confirms.</p>
 <p class="sub">In January we lint every public server in the MCP registry and publish the numbers, dated and reproducible. A vendor gets its own report before anything names it.</p></div>
+<form class="mail" method="post" action="/updates"><label class="lab" for="em">Email me about Vetlayer updates</label>
+<div class="mail-row"><input class="field" id="em" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"><button class="btn" type="submit">Send me updates</button></div>
+<p>We keep the address and the time you sent it, and nothing else.</p></form>
 </div></section>
 {% endblock %}

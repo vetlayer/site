@@ -60,7 +60,8 @@ def test_the_sections_come_in_the_mockups_order(html):
 def test_the_form_is_the_first_thing_after_the_headline(html):
     hero = sections(html)[0][1]
     assert hero.index("<h1") < hero.index('<p class="lede">') < hero.index('<form class="ask"')
-    assert html.count("<form") == 1  # the form is not repeated further down
+    assert html.count('<form class="ask"') == 1  # the lint form is not repeated further down
+    assert html.count('action="/lint"') == 1
 
 
 MOCKUP_WORDS = [
@@ -259,13 +260,28 @@ def test_the_local_section_is_where_the_helper_link_points(html):
     assert 'Or <a href="#local">run it locally</a>.' in html
 
 
-def test_the_email_form_is_left_out_of_the_band(html):
+def test_the_email_form_is_in_the_bands_right_column(html):
     band = sections(html)[-1][1]
-    assert "<form" not in band and 'type="email"' not in html
-    assert "Email me about Vetlayer updates" not in html
-    assert "We keep the address and the time you sent it" not in html
-    assert "Send me updates" not in html
     assert "What we found on real servers" in band
+    assert band.count("<form") == 1 and html.count("<form") == 2
+    (form,) = re.findall(r"<form.*?</form>", band, re.S)
+    assert form.startswith('<form class="mail" method="post" action="/updates">')
+    assert band.index("</div>") < band.index("<form")  # after the left column
+    assert '<label class="lab" for="em">Email me about Vetlayer updates</label>' in form
+    (field,) = re.findall(r"<input[^>]*>", form)
+    attrs = dict(re.findall(r'([\w-]+)(?:="([^"]*)")?', field.removeprefix("<input").rstrip(">")))
+    assert attrs == {
+        "class": "field", "id": "em", "name": "email", "type": "email", "required": "",
+        "maxlength": "254", "autocomplete": "email", "placeholder": "you@example.com",
+    }
+    assert re.search(r'<button class="btn" type="submit">Send me updates</button>', form)
+    assert "<p>We keep the address and the time you sent it, and nothing else.</p>" in form
+    assert "hidden" not in form and "style=" not in form and "report" not in form
+
+
+def test_the_lint_form_is_still_the_only_form_with_action_lint(html):
+    actions = re.findall(r'<form[^>]*action="([^"]*)"', html)
+    assert sorted(actions) == ["/lint", "/updates"]
 
 
 def test_every_control_and_link_on_the_landing_page_goes_somewhere(html):

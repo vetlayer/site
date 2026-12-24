@@ -125,7 +125,7 @@ fly logs
 
 Expect: uvicorn's start-up lines and nothing about visitors: the site has no access log and logs nothing itself.
 
-Read and delete the email addresses in the `updates` table. There is no `sqlite3` program in the image, so use Python:
+Read and delete the email addresses in the `updates` table. An address comes from a report page (kept with the host name of that report) or from the homepage (kept with the time only, so the host column is empty). There is no `sqlite3` program in the image, so use Python:
 
 ```
 fly ssh console
