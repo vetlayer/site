@@ -1,5 +1,6 @@
 """The example report: worked out from the bike shop's saved tool list, served without a run."""
 
+import asyncio
 import json
 import socket
 import sqlite3
@@ -116,12 +117,56 @@ def test_the_numbers_follow_the_file_given_not_the_bike_shop(tmp_path):
     assert other.results["R1"].severity == "clean"
 
 
+TRICKY = [
+    tool("get_ticket", LONG),
+    tool("fetch_ticket", LONG),
+    tool("read_ticket", LONG),
+    tool("show_thing", ""),
+    tool("make_thing", "Make."),
+    tool(
+        "tune_thing",
+        LONG,
+        {
+            "a": {"type": "object", "additionalProperties": True, "description": "x"},
+            "b": {"type": "object", "additionalProperties": True, "description": "x"},
+        },
+    ),
+]
+
+
+def test_counting_tells_tools_from_findings_and_pairs_and_takes_the_worst(tmp_path):
+    other = load_example(_write(tmp_path, TRICKY, name="other"))
+    r6 = [f for f in other.report.findings if f.rule == "R6"]
+    r4 = [f for f in other.report.findings if f.rule == "R4"]
+    assert len(r6) == 2 and len({f.tool for f in r6}) == 1
+    assert other.results["R6"].where == "1 tool"  # tools, not findings
+    assert len(r4) > len({f.tool for f in r4})
+    assert other.results["R4"].where == f"{len(r4)} pairs"  # pairs, not tools
+    assert (other.results["R5"].severity, other.results["R5"].where) == ("critical", "2 tools")  # one empty, one thin: the worst
+
+
 def test_a_list_with_no_finding_is_clean_everywhere(tmp_path):
     clean = load_example(_write(tmp_path, [tool("show_thing", LONG)], name="calm"))
     assert (clean.critical, clean.warning, clean.r9_tools) == (0, 0, 0)
     assert all(r == ("clean", "No findings") for r in
                ((v.severity, v.where) for v in clean.results.values()))  # fmt: skip
     assert clean.card is None
+
+
+def test_the_rules_page_follows_the_example_it_is_given(content_dir, data_dir, tmp_path):
+    other = _write(tmp_path, TRICKY, name="other")
+    app = create_app(Settings(content_dir=content_dir, data_dir=data_dir), example_file=other)
+    html = TestClient(app).get("/rules").text
+    for rid, (severity, where) in {
+        "r6": ("Warning", "1 tool"),
+        "r5": ("Critical", "2 tools"),
+        "r4": ("Warning", "6 pairs"),
+        "r1": ("Clean", "No findings"),
+    }.items():
+        article = html[html.index(f'id="{rid}"') :].split("</article>")[0]
+        assert f'<a href="/example">{where}</a>' in article, rid
+        assert f"{severity}</span><a" in article, rid
+    assert "The whole surface" not in html and "9 tools" not in html
 
 
 def test_the_fix_has_a_capital_and_a_full_stop(tmp_path):
@@ -168,14 +213,20 @@ def test_example_is_the_same_page_every_time(client):
 
 
 def test_example_runs_nothing_and_stores_nothing(content_dir, data_dir, monkeypatch):
-    app = create_app(Settings(content_dir=content_dir, data_dir=data_dir))
-    client = TestClient(app, raise_server_exceptions=False)
-
     def refuse(*a, **k):
         raise AssertionError("the example page must not touch the network or start a child")
 
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr("asyncio.create_subprocess_exec", refuse)
+    for target in (
+        (socket.socket, "connect"),
+        (subprocess, "Popen"),
+        (subprocess, "run"),
+        (asyncio, "create_subprocess_exec"),
+        (asyncio, "create_subprocess_shell"),
+    ):
+        monkeypatch.setattr(*target, refuse)
+    # patched before startup too: building the app must not run or connect either
+    app = create_app(Settings(content_dir=content_dir, data_dir=data_dir))
+    client = TestClient(app, raise_server_exceptions=False)
     r = client.get("/example")
     assert r.status_code == 200
     with sqlite3.connect(data_dir / "site.db") as conn:

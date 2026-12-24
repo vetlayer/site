@@ -115,7 +115,7 @@
 }
 
 /* base */
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; }
 /* the footer's pine, so a short page ends in pine (the same hex as the pine band's --ground) */
 html { background: #092920; }
 body {
@@ -161,7 +161,7 @@ a.brand, .nav a { color: inherit; text-decoration: none; }
 .sec.tint { background: var(--ground2); }
 .sec.pine { border-top: 0; }
 .sec-head { margin-bottom: 34px; }
-.more { display: inline-block; margin-top: 22px; font-weight: 700; }
+.more { display: inline-block; margin-top: 12px; font-size: 15px; font-weight: 700; }
 
 /* buttons and fields */
 .btn {
@@ -310,7 +310,7 @@ a.btn { color: var(--on-accent); text-decoration: none; display: inline-block; }
 .mail > .btn { margin-top: 16px; }
 
 /* footer */
-.foot { padding: 36px 0 48px; font-size: 15px; color: var(--soft); }
+.foot { padding: 36px 0 48px; border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); }
 .foot .brand { color: var(--ink); }
 .foot .wrap { display: flex; justify-content: space-between; align-items: center; gap: 32px; }
 .foot .brand { font-size: 16px; }

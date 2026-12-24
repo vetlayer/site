@@ -357,3 +357,20 @@ def test_nothing_that_holds_focusable_rows_clips_its_ring():
     for _scope, sels, decls in RULES:
         if any(s in {".rec", ".tools"} for s in sels):
             assert decls.get("overflow") != "hidden", sels
+
+
+# the three visual fixes of D0 (the mockups' cascade)
+
+
+def test_border_box_reaches_pseudo_elements():
+    for sel in ("*", "*::before", "*::after"):
+        assert declared("", sel, "box-sizing", "border-box"), sel
+
+
+def test_the_more_links_are_fifteen_pixels_with_twelve_above():
+    assert declared("", ".more", "font-size", "15px")
+    assert declared("", ".more", "margin-top", "12px")
+
+
+def test_the_footer_has_its_rule_on_top():
+    assert declared("", ".foot", "border-top", "1px solid var(--line)")
