@@ -21,6 +21,7 @@ from vetlayer.render import Report, to_html
 
 from vetlayer_site.badge import render_badge, render_not_enabled
 from vetlayer_site.content import load_posts, render_rules
+from vetlayer_site.example import load_example
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
 from vetlayer_site.limiter import SlidingWindowLimiter, client_key
@@ -54,6 +55,19 @@ UPDATES_LIMITED = "Please wait {seconds} seconds before sending another address.
 EMAIL_BAD = "Enter an email address such as name@example.com."
 UNEXPECTED = "The server hit an error. Nothing you entered was kept."
 TOO_LARGE_TO_KEEP = "The report is too large to keep, so it was not saved."
+
+
+REPORT_HEADER = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
+
+
+def wrap_report(html: str, footer: str = "") -> str:
+    """The renderer's page with our small header after <body> and `footer` before </body>."""
+    # The server's text is escaped, so these tags appear exactly once, ours.
+    if html.count("<body>") != 1 or html.count("</body>") != 1:
+        raise RuntimeError("unexpected report page")
+    return html.replace("<body>", "<body>\n" + REPORT_HEADER, 1).replace(
+        "</body>", footer + "</body>", 1
+    )
 
 
 def make_environment() -> Environment:
@@ -154,6 +168,7 @@ def create_app(
     app.state.updates_limiter = SlidingWindowLimiter(UPDATES_WINDOWS, clock=clock)
 
     rules_html = render_rules((settings.content_dir / "rules.md").read_text(encoding="utf-8"))
+    example_html = wrap_report(to_html(load_example().report))
     posts = load_posts(settings.content_dir / "posts")
     posts_by_slug = {post.slug: post for post in posts}
 
@@ -273,6 +288,11 @@ def create_app(
             return error_page(502, text=TOO_LARGE_TO_KEEP)
         return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
 
+    @app.get("/example")
+    async def example_report() -> Response:
+        # Rendered at startup from the saved bike shop list: no database, no run, no request data.
+        return HTMLResponse(example_html)
+
     @app.get("/lint/{report_id}")
     async def lint_report(report_id: str) -> Response:
         stored = await db(storage.get, report_id)
@@ -286,16 +306,9 @@ def create_app(
         if report is None:  # stored by an older pin and no longer valid: gone, not an error
             await db(storage.delete, stored.id)
             raise HTTPException(status_code=404)
-        html = to_html(report)
-        # The server's text is escaped, so these tags appear exactly once, ours.
-        if html.count("<body>") != 1 or html.count("</body>") != 1:
-            raise RuntimeError("unexpected report page")
         expires = datetime.fromtimestamp(stored.expires, UTC).strftime("%Y-%m-%d %H:%M UTC")
-        header = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
         footer = env.get_template("report_footer.html").render(expires=expires, report_id=stored.id)
-        html = html.replace("<body>", "<body>\n" + header, 1).replace(
-            "</body>", footer + "</body>", 1
-        )
+        html = wrap_report(to_html(report), footer)
         return HTMLResponse(
             html,
             headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"},

@@ -60,6 +60,14 @@ def pages(content_dir):
     return {path: client.get(path) for path in PAGES}
 
 
+# The pages the tool's renderer makes (/example and /lint/<id>) carry their own CSS and cannot
+# link site.css yet; the renderer is rebuilt in the next pull request.
+def test_the_renderer_pages_are_the_only_ones_outside_the_layout(content_dir):
+    client = make_client(content_dir)
+    html = client.get("/example").text
+    assert 'class="mast"' not in html and "/static/site.css" not in html
+
+
 def test_every_page_links_the_stylesheet_and_the_favicon(pages):
     for path, r in pages.items():
         tags = parse(r.text).tags
