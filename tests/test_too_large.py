@@ -33,9 +33,9 @@ from vetlayer_site import lint_child
 from vetlayer_site.app import LOCAL_COMMAND, MAX_PAGE_BYTES
 
 SENTENCE = (
-    "This server lists more tools than this page can report on. "
-    "Run the linter on your machine instead."
+    "This server's report is too large for this page. Run the linter on your machine instead."
 )
+SENTENCE_HTML = SENTENCE.replace("'", "&#39;")  # the page writes the apostrophe as an entity
 COMMAND = f"{LOCAL_COMMAND} --url https://mcp.example.com/mcp"
 CMD_BLOCK = f'<div class="cmd"><pre><span class="p">$ </span><code>{COMMAND}</code></pre></div>'
 
@@ -53,9 +53,9 @@ def assert_the_too_large_page(r, app, *, host="shop.example", address=f"{URL}/{P
     assert f'<h1 class="h1 sm">No report for {host}</h1>' in html
     assert "Could not lint" not in html
     assert "Nothing was linted, so there is no report." not in html
-    assert html.count(SENTENCE) == 1
+    assert html.count(SENTENCE_HTML) == 1
     assert html.count(CMD_BLOCK) == 1  # the command: ours, never the visitor's address or header
-    assert html.index(SENTENCE) < html.index(CMD_BLOCK) < html.index('<form class="ask"')
+    assert html.index(SENTENCE_HTML) < html.index(CMD_BLOCK) < html.index('<form class="ask"')
     state = form_state(html)
     assert state["url"].get("value") == address  # the address, for the next try
     assert address not in html.replace(htmllib.escape(address), "")
@@ -150,7 +150,7 @@ def test_a_stored_report_whose_page_has_become_too_large_gets_the_too_large_page
     monkeypatch.setattr(app_module, "MAX_PAGE_BYTES", 1000)
     r = client.get(f"/lint/{rid}")
     assert r.status_code == 502
-    assert is_no_report(r.text) and r.text.count(SENTENCE) == 1 and CMD_BLOCK in r.text
+    assert is_no_report(r.text) and r.text.count(SENTENCE_HTML) == 1 and CMD_BLOCK in r.text
     assert r.headers["x-robots-tag"] == "noindex, nofollow"
     assert r.headers["cache-control"] == "private, no-store"
     assert app.state.storage.get(rid) is not None  # it is not deleted: it is just not shown
@@ -178,13 +178,13 @@ def test_the_servers_own_answer_being_too_large_keeps_its_own_sentence_and_the_c
     assert "Could not lint shop.example" in r.text
     assert "The server&#39;s answer was too large to check." in r.text
     assert "Nothing was linted, so there is no report." in r.text
-    assert SENTENCE not in r.text and CMD_BLOCK not in r.text
+    assert SENTENCE_HTML not in r.text and CMD_BLOCK not in r.text
 
 
 def test_a_plain_failure_is_still_the_could_not_lint_page(make):
     _, client = make(fake("crash"))
     r = lint(client)
-    assert "Could not lint shop.example" in r.text and SENTENCE not in r.text
+    assert "Could not lint shop.example" in r.text and SENTENCE_HTML not in r.text
 
 
 def test_the_command_never_holds_the_visitors_address_or_header(make):

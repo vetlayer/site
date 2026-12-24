@@ -82,7 +82,7 @@ def test_home_page(client):
     assert '<h1 class="h1">Agents can’t ask what you meant.</h1>' in r.text
     assert (
         "An agent picks a tool from its name, its description and its parameters, and nothing "
-        "else. Vetlayer checks that list against fourteen published design rules and shows you "
+        "else. Vetlayer checks that list against nine of its fourteen published design rules and shows you "
         "where an agent will have to guess." in r.text
     )
 

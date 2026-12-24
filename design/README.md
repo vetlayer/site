@@ -145,7 +145,7 @@ These sentences are the site's today. The mockups use them unchanged, and so sho
 Decided in review, so do not bring them back without asking.
 
 - An exit code shown as a verdict or a grade, on any page.
-- "Nine of fourteen" or "not run today" on the homepage or the rules page.
+- "Not run today" on the homepage or the rules page. (Reversed by the maintainer, 2026-12-24: the homepage intro now says "nine of its fourteen published design rules".)
 - A Posts link in the header or footer.
 - An action or a command in the header.
 - A tool table or a full report on the homepage's first screen.

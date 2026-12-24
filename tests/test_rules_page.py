@@ -2,6 +2,7 @@
 
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -384,3 +385,11 @@ def test_r11_does_not_fire_for_a_write_declared_idempotent():
     declared = quiet_tool("delete_ticket", annotations={"idempotentHint": True})
     assert len(r_findings("R11", plain)) == 1
     assert r_findings("R11", declared) == []
+
+
+def test_r11_says_when_it_fires_in_the_maintainers_words():
+    text = (Path(__file__).parent.parent / "content/rules.md").read_text()
+    assert (
+        "- When it fires: Fires for a write with no idempotency key parameter, unless it sets "
+        "idempotentHint."
+    ) in text

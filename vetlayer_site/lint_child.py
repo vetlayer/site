@@ -39,8 +39,7 @@ COULD_NOT_RUN = "The check could not be run."
 ECHOED_HEADER = "The report contains part of the header value, so it was not kept."
 # One sentence for every way a report is too large for this site; the runner and the app use it.
 REPORT_TOO_LARGE = (
-    "This server lists more tools than this page can report on. "
-    "Run the linter on your machine instead."
+    "This server's report is too large for this page. Run the linter on your machine instead."
 )
 TOO_LARGE_ANSWER = "The server's answer was too large to check."
 BLOCKED_CONNECTION = "blocked"  # the OSError text; the CLI never shows it
