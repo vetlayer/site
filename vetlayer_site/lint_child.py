@@ -41,6 +41,11 @@ ECHOED_HEADER = "The report contains part of the header value, so it was not kep
 REPORT_TOO_LARGE = (
     "This server's report is too large for this page. Run the linter on your machine instead."
 )
+# The tool stops at this many tools on any machine, so this one does not send the visitor there.
+TOO_MANY_TOOLS = (
+    "This server lists more than 2,000 tools. "
+    "The linter reads at most 2,000, here and on your machine."
+)
 TOO_LARGE_ANSWER = "The server's answer was too large to check."
 BLOCKED_CONNECTION = "blocked"  # the OSError text; the CLI never shows it
 
@@ -369,9 +374,9 @@ _SITE_WORDING = (
         TOO_LARGE_ANSWER,
     ),
     _site(
-        r"The server listed more than (?P<limit>[0-9]{1,6}) tools; "
-        r"vetlayer reads at most (?P=limit)\.",
-        REPORT_TOO_LARGE,
+        # the number is spelled out: another limit in a new vetlayer must not get this sentence
+        r"The server listed more than 2000 tools; vetlayer reads at most 2000\.",
+        TOO_MANY_TOOLS,
     ),
     _site(
         rf"(?P<label>{_START}) redirected to a different address; "

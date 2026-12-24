@@ -1,10 +1,13 @@
-"""A report this page cannot show: four ways in, one answer.
+"""A report this page cannot show: three ways in, one answer.
 
 (a) the child's output passes the 1 MiB cap, (b) the stored report would pass its cap,
-(c) the rendered page would pass MAX_PAGE_BYTES, (d) the tool stopped at 2000 tools.
+(c) the rendered page would pass MAX_PAGE_BYTES.
 Each is a 502 with nothing stored, the could-not-lint layout headed "No report for {host}", the
 one sentence, the local command, and the form under it with the address filled in.
 Refusals first: every case is checked the same way.
+
+A server that lists more than 2000 tools is not one of them. The tool stops there on any machine,
+so nothing was linted and there is no command to offer: it is a could-not-lint page.
 """
 
 # ruff: noqa: F811  (the fixtures are imported from test_lint_routes and used by name)
@@ -36,6 +39,10 @@ SENTENCE = (
     "This server's report is too large for this page. Run the linter on your machine instead."
 )
 SENTENCE_HTML = SENTENCE.replace("'", "&#39;")  # the page writes the apostrophe as an entity
+TOO_MANY_HTML = (
+    "This server lists more than 2,000 tools. "
+    "The linter reads at most 2,000, here and on your machine."
+)
 COMMAND = f"{LOCAL_COMMAND} --url https://mcp.example.com/mcp"
 CMD_BLOCK = f'<div class="cmd"><pre><span class="p">$ </span><code>{COMMAND}</code></pre></div>'
 
@@ -157,13 +164,23 @@ def test_a_stored_report_whose_page_has_become_too_large_gets_the_too_large_page
     assert_security_headers(r)
 
 
-# ---------------------------------------------------------------- (d) 2000 tools
+# ---------------------------------------------------------------- more than 2000 tools
 
 
-def test_a_child_that_says_the_list_was_too_long_gets_the_too_large_page(make):
-    app, client = make(saying(SENTENCE))
+def test_more_than_2000_tools_is_a_could_not_lint_page_with_no_command(make):
+    app, client = make(saying(lint_child.TOO_MANY_TOOLS))
     r = lint(client, url=f"{URL}/{PATH_MARKER}", name="Authorization", value=HEADER_MARKER)
-    assert_the_too_large_page(r, app)
+    assert r.status_code == 502
+    assert '<h1 class="h1 sm">Could not lint shop.example</h1>' in r.text
+    assert r.text.count(TOO_MANY_HTML) == 1
+    assert "Nothing was linted, so there is no report." in r.text
+    # a run on the visitor's machine stops at the same number, so the page does not send them there
+    assert SENTENCE_HTML not in r.text and '<div class="cmd">' not in r.text
+    assert not is_no_report(r.text)
+    assert form_state(r.text)["url"].get("value") == f"{URL}/{PATH_MARKER}"
+    no_secret(r.text)
+    assert app.state.storage.count() == 0 and app.state.slots.in_use == 0
+    assert_security_headers(r)
 
 
 # ---------------------------------------------------------------- what stays as it was
@@ -196,17 +213,16 @@ def test_the_command_never_holds_the_visitors_address_or_header(make):
         app.state.lint_limiter._hits.clear()
 
 
-FOUR_WAYS = {
+THREE_WAYS = {
     "child-output": fake("huge"),
     "stored-cap": fake("bigname"),
     "page-limit": None,  # an ordinary report, with the page limit lowered
-    "two-thousand-tools": saying(SENTENCE),
 }
 
 
-@pytest.fixture(params=list(FOUR_WAYS))
+@pytest.fixture(params=list(THREE_WAYS))
 def too_large(request, make, monkeypatch):
-    command = FOUR_WAYS[request.param]
+    command = THREE_WAYS[request.param]
     if command is None:
         monkeypatch.setattr(app_module, "MAX_PAGE_BYTES", 1000)
         return make()
