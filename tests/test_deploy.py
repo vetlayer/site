@@ -213,7 +213,7 @@ DISK_SENTENCE = (
     "The disk must be at least five times the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, "
     "300 MiB by default), because deleting a full store was measured to need two to three "
     "times the cap for most sizes of report, and up to 4.8 times in the worst case measured "
-    "(about 1,440 MiB), for the database and its journal together, so never raise the cap without the "
+    "(about 1,440 MiB at this cap), for the database and its journal together, so never raise the cap without the "
     "disk."
 )
 

@@ -218,7 +218,7 @@ def test_a_server_that_answers_once_and_then_says_nothing_gets_the_same_message(
     # vetlayer calls this kind "stalled"; the site goes by the message, which did not change
     with BikeServer("stall", delay_s=30) as server:
         out, _ = run_child(request_for(server, timeout_s=2.0), script=LOOPBACK, timeout=30)
-        assert len([m for m, *_ in server.requests if m == "POST"]) >= 2
+        assert server.methods[-1] == "tools/list"  # it got past the handshake
     assert out["ok"] is False
     assert out["error"].startswith("No answer from ") and "within 2 seconds" in out["error"]
     assert "raise the timeout" not in out["error"] and "/mcp" not in out["error"]

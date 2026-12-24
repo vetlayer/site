@@ -50,6 +50,7 @@ class BikeServer:
         self.mode, self.delay_s, self.name, self.pad = mode, delay_s, name, pad
         self.redirect_to = redirect_to
         self.requests: list[tuple[str, str, dict[str, str]]] = []
+        self.methods: list[str] = []  # the JSON-RPC methods, in order
         self.stop_event = threading.Event()
         me = self
 
@@ -87,6 +88,7 @@ class BikeServer:
                     return
                 msg = json.loads(body)
                 method, mid = msg.get("method"), msg.get("id")
+                me.methods.append(method)
                 if mid is None:
                     self._send(202, b"", "text/plain")
                 elif method == "initialize":
