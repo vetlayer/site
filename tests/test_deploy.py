@@ -8,8 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from vetlayer_site.settings import Settings
-from vetlayer_site.storage import DEFAULT_MAX_BYTES
+from vetlayer_site.settings import DEFAULT_MAX_STORE_BYTES, Settings
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -228,10 +227,10 @@ def test_the_disk_is_twice_the_store_cap_with_room_to_spare():
     size = _fly()["mounts"][0]["initial_size"]
     assert size.endswith("gb")
     disk = int(size[:-2]) * 1024**3
-    cap = int(_fly().get("env", {}).get("VETLAYER_SITE_MAX_STORE_BYTES", DEFAULT_MAX_BYTES))
-    # Room to spare is a quarter on top: 1 GB for a 500 MiB cap is over twice the cap by 24 MiB
-    # only, and deleting a full store was measured at about 1,053 MB before any other file.
-    assert disk >= 2.5 * cap, "raise the disk before the cap"
+    cap = int(_fly().get("env", {}).get("VETLAYER_SITE_MAX_STORE_BYTES", DEFAULT_MAX_STORE_BYTES))
+    # Deleting a full store needs the database and a journal of the same size. Measured: twice the
+    # cap when every report is as large as allowed, 2.6 to 3 times for ordinary small reports.
+    assert disk >= 3 * cap, "raise the disk before the cap"
     create = re.search(r"--size (\d+) ", _read("DEPLOY.md"))
     assert create and int(create.group(1)) * 1024**3 == disk  # the two sizes agree
 
