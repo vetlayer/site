@@ -212,8 +212,8 @@ def test_the_command_in_deploy_md_prints_what_the_text_says(tmp_path):
 DISK_SENTENCE = (
     "The disk must be at least five times the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, "
     "400 MiB by default), because deleting a full store was measured to need two to three "
-    "times the cap for most sizes of report, and just over four times in the worst case (about "
-    "1,660 MiB), for the database and its journal together, so never raise the cap without the "
+    "times the cap for most sizes of report, and up to 4.8 times in the worst case measured "
+    "(about 1,920 MiB), for the database and its journal together, so never raise the cap without the "
     "disk."
 )
 
@@ -232,10 +232,19 @@ def test_the_disk_is_five_times_the_store_cap():
     cap = int(_fly().get("env", {}).get("VETLAYER_SITE_MAX_STORE_BYTES", DEFAULT_MAX_STORE_BYTES))
     # Deleting a full store needs the database and a journal of the same size. Measured: twice the
     # cap when every report is as large as allowed, 2.6 to 3 times for ordinary small reports,
-    # 4.16 times when every report is about 2,000 bytes.
+    # 4.16 times when every report is about 2,000 bytes; 4.8 times when every report is about
+    # 300 bytes and every host name has 253 characters, which the cap does not count.
     assert disk >= 5 * cap, "raise the disk before the cap"
     create = re.search(r"--size (\d+) ", _read("DEPLOY.md"))
     assert create and int(create.group(1)) * 1024**3 == disk  # the two sizes agree
+
+
+def test_the_two_default_caps_and_the_readme_agree():
+    from vetlayer_site.storage import DEFAULT_MAX_BYTES
+
+    assert DEFAULT_MAX_BYTES == DEFAULT_MAX_STORE_BYTES == 400 * 1024 * 1024
+    row = f"| `VETLAYER_SITE_MAX_STORE_BYTES` | `{DEFAULT_MAX_STORE_BYTES}` (400 MiB) |"
+    assert row in _read("README.md")
 
 
 def test_deploy_md_says_the_disk_must_be_five_times_the_cap():
