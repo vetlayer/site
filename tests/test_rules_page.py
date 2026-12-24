@@ -282,7 +282,8 @@ def test_the_page_uses_the_layout_and_no_inline_style(html):
 # 2026-12-23 because the linter reports nothing when a server has no writes. design/ is not
 # edited, so the mockup keeps its older sentence; every other part of R2 is still compared.
 R2_FIRES = "Fires when a server has writes and its reads outnumber them three to one or more."
-FIRES_CHANGED_AFTER_THE_MOCKUP = {"R2": R2_FIRES}
+R2_FIRES_IN_THE_MOCKUP = "Fires when reads outnumber writes three to one or more."
+FIRES_CHANGED_AFTER_THE_MOCKUP = {"R2": (R2_FIRES_IN_THE_MOCKUP, R2_FIRES)}
 
 
 def test_r2_says_it_needs_a_server_that_has_writes(articles):
@@ -334,7 +335,8 @@ def test_the_fourteen_articles_of_the_rules_mockup_match_rules_md():
         assert a["parts"]["h3"] == rule.title
         assert a["parts"]["rp"] == rule.principle
         if rule.id in FIRES_CHANGED_AFTER_THE_MOCKUP:
-            assert rule.fires == FIRES_CHANGED_AFTER_THE_MOCKUP[rule.id], rule.id
+            # both sides are held, so the exception ends when the mockup changes
+            assert (a["parts"].get("rf"), rule.fires) == FIRES_CHANGED_AFTER_THE_MOCKUP[rule.id]
         else:
             assert a["parts"].get("rf") == rule.fires, rule.id
         assert [t.lower() for _, t in a["chips"][: len(rule.severities)]] == list(rule.severities)
