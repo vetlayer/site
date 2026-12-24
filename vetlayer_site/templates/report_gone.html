@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "_lint_form.html" import lint_form %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">
+{% endblock %}
 {% block title %}This report is gone{% endblock %}
 {% block content %}
 <section class="rhead"><div class="wrap"><div class="narrow">
