@@ -374,3 +374,10 @@ def test_the_more_links_are_fifteen_pixels_with_twelve_above():
 
 def test_the_footer_has_its_rule_on_top():
     assert declared("", ".foot", "border-top", "1px solid var(--line)")
+
+
+def test_the_homepage_lead_has_the_measure_of_a_reports_lead():
+    """The same sentence is on both, so it breaks into lines the same way."""
+    lead = re.search(r"\.lead\s*{[^}]*max-width:\s*(\d+ch)", CSS_NO_COMMENTS)
+    big = re.search(r"\.start \.big\s*{[^}]*max-width:\s*(\d+ch)", CSS_NO_COMMENTS)
+    assert lead and big and big.group(1) == lead.group(1)

@@ -228,7 +228,7 @@ a.btn.ghost { display: inline-block; border: 1.5px solid var(--line2); border-ra
 /* report card (landing) */
 .back { display: grid; grid-template-columns: 7fr 5fr; gap: 32px; align-items: stretch; }
 .start { background: var(--sheet); border: 1.5px solid var(--line); border-radius: 12px; padding: 28px 30px; }
-.start .big { margin-top: 14px; max-width: 17ch; }
+.start .big { margin-top: 14px; max-width: 22ch; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 28px; border-top: 1px solid var(--line); }
 .stats div { padding: 14px 0 0; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .stats div + div { padding-left: 18px; border-left: 1px solid var(--line); }
