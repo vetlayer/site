@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from vetlayer.rules import RULES, doc_url
 
-from tests.conftest import write_post
+from tests.conftest import SITE_SCRIPT, without_site_script, write_post
 from tests.test_app import assert_security_headers
 from vetlayer_site.app import create_app
 from vetlayer_site.content import PostError
@@ -53,8 +53,9 @@ def all_pages(content_dir):
 def test_every_page_is_clean(content_dir):
     responses = all_pages(content_dir)
     for path, r in responses.items():
-        assert "<script" not in r.text.lower(), path
-        page = parse(r.text)
+        assert r.text.count(SITE_SCRIPT) == 1, path
+        assert "<script" not in without_site_script(r.text).lower(), path
+        page = parse(without_site_script(r.text))
         for tag, attrs in page.tags:
             assert tag not in {"script", "iframe", "object", "embed", "img", "video", "audio"}, path
             for name, value in attrs.items():
@@ -166,7 +167,7 @@ def test_post_page_renders_markdown_and_escapes_html(content_dir):
     assert r.status_code == 200
     assert '<h1 class="h1 sm">A &lt;i&gt;title&lt;/i&gt;</h1>' in r.text
     assert "<h1>Head</h1>" in r.text
-    assert "<script" not in r.text
+    assert "<script" not in without_site_script(r.text)
     assert "&lt;script&gt;" in r.text
     assert "2026-01-02" in r.text
     assert_security_headers(r)

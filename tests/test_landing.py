@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import without_site_script
 from tests.test_design import RULES
 from tests.test_lint_form import Controls
 from vetlayer_site.app import LOCAL_COMMAND, create_app
@@ -106,7 +107,7 @@ def test_the_hero(html):
 
 def test_the_page_has_no_style_attribute_no_script_and_no_event_attribute(html):
     assert not re.search(r"\sstyle\s*=", html)
-    assert "<script" not in html.lower()
+    assert "<script" not in without_site_script(html).lower()
     assert not re.search(r"<[a-zA-Z][^>]*\son[a-z]+\s*=", html)
 
 
@@ -250,7 +251,7 @@ def test_each_option_on_the_command_has_a_control_and_the_other_way_round(html):
 
 
 def test_the_options_are_css_only(html):
-    assert "<script" not in html and "onchange" not in html and "onclick" not in html
+    assert "<script" not in without_site_script(html) and "onchange" not in html and "onclick" not in html
 
 
 def test_the_local_section_is_where_the_helper_link_points(html):

@@ -8,6 +8,12 @@ from vetlayer_site.app import create_app
 from vetlayer_site.settings import Settings
 
 REAL_CONTENT = Path(__file__).resolve().parent.parent / "content"
+SITE_SCRIPT = '<script src="/static/site.js" defer></script>'
+
+
+def without_site_script(html: str) -> str:
+    """The page with the site's one script tag taken out: what is left must hold no script."""
+    return html.replace(SITE_SCRIPT, "")
 
 
 @pytest.fixture(autouse=True)
