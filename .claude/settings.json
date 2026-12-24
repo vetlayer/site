@@ -5,6 +5,7 @@
       "Bash(git tag*)"
     ],
     "deny": [
+      "Bash(fly*)",
       "Bash(gh release*)",
       "Bash(gh pr merge*)",
       "Bash(uv publish*)",

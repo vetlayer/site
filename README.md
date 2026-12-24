@@ -108,7 +108,7 @@ gitleaks detect --redact --no-banner
 
 ## Maintainer setup
 
-Agent sessions do not write their own permission files, so the agent settings ship in `bootstrap/claude/`. Move them into place once: `mkdir -p .claude && git mv bootstrap/claude/* .claude/`, then commit.
+Agent sessions do not write their own permission files. The agent settings are in `.claude/` and are changed by the maintainer only.
 
 ## License
 
