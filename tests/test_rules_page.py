@@ -278,6 +278,46 @@ def test_the_page_uses_the_layout_and_no_inline_style(html):
     assert "style=" not in html
 
 
+# Named exception to "the mockup is the spec": the maintainer changed R2's fires sentence on
+# 2026-12-23 because the linter reports nothing when a server has no writes. design/ is not
+# edited, so the mockup keeps its older sentence; every other part of R2 is still compared.
+R2_FIRES = "Fires when a server has writes and its reads outnumber them three to one or more."
+R2_FIRES_IN_THE_MOCKUP = "Fires when reads outnumber writes three to one or more."
+FIRES_CHANGED_AFTER_THE_MOCKUP = {"R2": (R2_FIRES_IN_THE_MOCKUP, R2_FIRES)}
+
+
+def test_r2_says_it_needs_a_server_that_has_writes(articles):
+    assert articles["r2"]["parts"]["rf"] == R2_FIRES
+
+
+def surface_of(*names):
+    from vetlayer.surface import Surface, Tool
+
+    return Surface(
+        server_name="bikeshop",
+        tools=[Tool(name=n, description="", inputSchema={"type": "object"}) for n in names],
+    )
+
+
+def r2_findings(surface):
+    from vetlayer.rules import run
+
+    return [f for f in run(surface) if f.rule == "R2"]
+
+
+def test_r2_sentence_matches_the_pinned_linter_no_writes_no_finding():
+    reads = [f"get_{x}" for x in "bike part order rider shop route tyre wheel".split()]
+    assert len(reads) == 8
+    assert r2_findings(surface_of(*reads)) == []
+
+
+def test_r2_sentence_matches_the_pinned_linter_three_reads_to_one_write_fires():
+    three_to_one = ["get_bike", "list_parts", "get_order", "create_order"]
+    assert len(r2_findings(surface_of(*three_to_one))) == 1
+    two_to_one = ["get_bike", "list_parts", "create_order"]
+    assert r2_findings(surface_of(*two_to_one)) == []
+
+
 def test_the_fourteen_articles_of_the_rules_mockup_match_rules_md():
     """The mockup is the spec: its text, severities and 'Checked from' equal the file's."""
     from tests.conftest import REAL_CONTENT
@@ -294,7 +334,11 @@ def test_the_fourteen_articles_of_the_rules_mockup_match_rules_md():
         assert a["parts"]["rn"] == rule.id
         assert a["parts"]["h3"] == rule.title
         assert a["parts"]["rp"] == rule.principle
-        assert a["parts"].get("rf") == rule.fires, rule.id
+        if rule.id in FIRES_CHANGED_AFTER_THE_MOCKUP:
+            # both sides are held, so the exception ends when the mockup changes
+            assert (a["parts"].get("rf"), rule.fires) == FIRES_CHANGED_AFTER_THE_MOCKUP[rule.id]
+        else:
+            assert a["parts"].get("rf") == rule.fires, rule.id
         assert [t.lower() for _, t in a["chips"][: len(rule.severities)]] == list(rule.severities)
         if rule.checked_from == "a tool list":
             assert a["parts"]["dt"].endswith("On bikeshop"), rule.id

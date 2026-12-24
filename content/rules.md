@@ -12,7 +12,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R2. A direct tool only where a record moves.** Reads can be few and broad. Each write gets its own tool, with its own confirmation and audit entry.
 
-- When it fires: Fires when reads outnumber writes three to one or more.
+- When it fires: Fires when a server has writes and its reads outnumber them three to one or more.
 - Severity: warning
 - Checked from: a tool list
 
