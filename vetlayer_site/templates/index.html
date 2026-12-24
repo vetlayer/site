@@ -68,8 +68,9 @@
 </div></section>
 <section class="sec pine"><div class="wrap real">
 <div><h2 class="h2">What we found on real servers</h2>
-<p class="sub">We linted three real public servers, with 11, 47 and 139 tools. Every one had at least one critical finding. On the largest, 93 of the 139 tools look like writes with no step where a person confirms.</p>
-<p class="sub">In January we lint every public server in the MCP registry and publish the numbers, dated and reproducible. A vendor gets its own report before anything names it.</p></div>
+<p class="sub">In December 2026 we asked {{ run["contacted.hosts"] | grouped }} hosts in the public MCP registry for their tool list, with no key. {{ run["contacted.ok"] | grouped }} sent one. Of those lists, {{ percent(run["answered.with_critical"], run["answered.servers"], 0) }} have at least one critical finding, and {{ percent(run["answered.tools.over_budget"], run["answered.servers"], 0) }} hold more than {{ run["answered.tools.budget"] }} tools.</p>
+<p class="sub">We also linted three public servers, with 11, 47 and 139 tools. Every one had at least one critical finding. On the largest of the three, 93 of the 139 tools look like writes with no step where a person confirms.</p>
+<p class="sub">The registry numbers name no server. A vendor gets its own report before anything names it.</p></div>
 {{ mail_form() }}
 </div></section>
 {% endblock %}

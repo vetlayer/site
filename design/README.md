@@ -15,7 +15,7 @@ Narrow the window to 640px or less to see the phone layout; every page has one.
 | `mockups/report.html` | `/lint/<id>` | A report, findings grouped by rule. Real output of `vetlayer lint` on `examples/bikeshop`: 9 tools, 5 critical, 21 warnings. |
 | `mockups/report-by-tool.html` | `/lint/<id>` | The same page with the switch on By tool. |
 | `mockups/report-clean.html` | `/lint/<id>` | A report with nothing found (the bike shop after the fixes, 11 tools). |
-| `mockups/report-large.html` | `/lint/<id>` | A report for 139 tools. The server is made up; the counts are those of the largest real server linted so far. |
+| `mockups/report-large.html` | `/lint/<id>` | A report for 139 tools. The server is made up; the counts are those of the largest of the three public servers in the linter's examples. |
 | `mockups/rules.html` | `/rules` | The fourteen rules. |
 | `mockups/could-not-lint.html` | after a failed run | A run that could not be done. |
 | `mockups/report-gone.html` | an expired link | A report that has been deleted. |
