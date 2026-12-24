@@ -62,7 +62,7 @@ One tap each. Everything in this list works on a phone. Step 7 needs the laptop:
 
 These use Fly's address, which works before the domain is attached. After [step 6](#6-domain-and-certificate), open them at `vetlayer.dev` as well. Step 7 is written with `vetlayer.dev`: until step 6 is done, use `vetlayer-site.fly.dev` there.
 
-`robots.txt` and `preview.png` are newer than the first deploy: `13cab67` does not have them.
+`preview.png` is newer than the first deploy: `13cab67` does not have it.
 
 - https://vetlayer-site.fly.dev/healthz
   200. The word `ok`.
@@ -76,8 +76,6 @@ These use Fly's address, which works before the domain is attached. After [step 
   200. Style rules, starting with `@font-face`.
 - https://vetlayer-site.fly.dev/static/preview.png
   200. The link-preview picture.
-- https://vetlayer-site.fly.dev/robots.txt
-  200. `Disallow: /lint/`
 - https://vetlayer-site.fly.dev/lint/bbbbbbbbbbbbbbbbbbbbbb
   404. The page `This report is gone`.
 

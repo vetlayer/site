@@ -412,7 +412,6 @@ def test_after_a_deploy_lists_the_addresses_and_the_site_answers_each_as_written
         "/example",
         "/static/site.css",
         "/static/preview.png",
-        "/robots.txt",
     ):
         assert expected in paths, expected
     assert any(p.startswith("/lint/") for p in paths)  # the "gone" page
@@ -430,6 +429,6 @@ def test_after_a_deploy_lists_the_addresses_and_the_site_answers_each_as_written
 def test_after_a_deploy_says_what_works_on_a_phone_and_what_domain_to_use():
     text = _section("After a deploy")
     assert "Everything in this list works on a phone" in text and "Step 7 needs the laptop" in text
-    # the first deploy is older than two of the files
-    assert "`13cab67`" in text and "`robots.txt`" in text and "`preview.png`" in text
+    # the first deploy is older than one of the files, and the site has no robots.txt
+    assert "`13cab67`" in text and "`preview.png`" in text and "robots.txt" not in text
     assert "open them at `vetlayer.dev` as well" in text and "step 6" in text
