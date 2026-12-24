@@ -77,12 +77,12 @@ def test_home_page(client):
     assert "https://github.com/vetlayer/vetlayer" in hrefs
     assert "/rules" in hrefs
     assert "never stored" in r.text
-    assert "<h1>Vetlayer vets the MCP server your customers' AI agents use.</h1>" in r.text
+    assert "<title>Vetlayer: lint an MCP server</title>" in r.text
+    assert '<h1 class="h1">Agents can’t ask what you meant.</h1>' in r.text
     assert (
-        "Vetlayer is an open-source linter for the MCP server your customers' AI agents use: "
-        "it grades the server's tool definitions against a published set of design rules. "
-        "Installed, it runs entirely on your machine; the form below runs the same check from "
-        "this site." in r.text
+        "An agent picks a tool from its name, its description and its parameters, and nothing "
+        "else. Vetlayer checks that list against fourteen published design rules and shows you "
+        "where an agent will have to guess." in r.text
     )
 
 
@@ -104,8 +104,10 @@ def test_home_form_fields(client):
 def test_home_labels_every_field(client):
     page = parse(client.get("/").text)
     labelled = {a["for"] for t, a in page.tags if t == "label"}
-    field_ids = {a["id"] for t, a in page.tags if t in {"input", "select"} and "id" in a}
-    assert field_ids == labelled and len(field_ids) == 3
+    assert labelled == {"url"}
+    for t, a in page.tags:
+        if t in {"input", "select"} and a.get("name") in {"header_name", "header_value"}:
+            assert a.get("aria-label")
 
 
 def test_rules_anchors_r1_to_r14_exist_exactly_once_and_r0_is_gone(client):
@@ -215,15 +217,8 @@ def test_missing_rules_file_fails_at_startup(tmp_path):
         create_app(Settings(content_dir=tmp_path, data_dir=tmp_path / "data"))
 
 
-BADGE_FORM_NOTE = "Badges are enabled per host, on request. This check does not change any badge."
-
-
-def test_home_form_says_badges_are_per_host_on_request_before_the_button(client):
+def test_home_form_has_no_badge_sentence(client):
+    # The badge sentence is on the report page (tests/test_lint_routes.py), not on the form.
     html = client.get("/").text
-    assert html.count(f"<p>{BADGE_FORM_NOTE}</p>") == 1
-    assert (
-        html.index("<form")
-        < html.index(BADGE_FORM_NOTE)
-        < html.index('type="submit">Lint this server')
-    )
+    assert "Badges are enabled" not in html
     assert "public badge" not in html and "shown on this host" not in html

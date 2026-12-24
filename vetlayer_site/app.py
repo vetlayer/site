@@ -4,13 +4,16 @@ import asyncio
 import contextlib
 import math
 import mimetypes
+import re
 import sqlite3
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
@@ -19,6 +22,7 @@ from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException
 from vetlayer.render import Report, to_html
 
+from vetlayer_site import guards
 from vetlayer_site.badge import render_badge, render_not_enabled
 from vetlayer_site.content import RulesError, load_posts, load_rules
 from vetlayer_site.example import load_example
@@ -55,6 +59,72 @@ UPDATES_LIMITED = "Please wait {seconds} seconds before sending another address.
 EMAIL_BAD = "Enter an email address such as name@example.com."
 UNEXPECTED = "The server hit an error. Nothing you entered was kept."
 TOO_LARGE_TO_KEEP = "The report is too large to keep, so it was not saved."
+
+
+URL_SENTENCE = "Enter an address that starts with https:// and names a host."
+# The refusals that read the same to a visitor: no scheme, no host, nothing typed.
+URL_SENTENCES = {
+    guards.URL_SCHEME: URL_SENTENCE,
+    guards.URL_HOST: URL_SENTENCE,
+    guards.URL_EMPTY: URL_SENTENCE,
+}
+
+# The command the landing page shows. The package is not on PyPI yet, so it is installed from
+# its repository; once it is, this becomes "uvx vetlayer lint".
+LOCAL_COMMAND = "uvx --from git+https://github.com/vetlayer/vetlayer vetlayer lint"
+
+# The site's own wording for a server that answered 401 or 403 (see lint_child). Strict on
+# purpose: RunError carries no status of the server, so the sentence is all there is to read.
+_REFUSED_WORDING = re.compile(
+    r"(?:The server URL|the server URL|https?://[A-Za-z0-9.\-\[\]:]{1,260})"
+    r" refused the request \(HTTP (401|403)\)\. If you sent a header, check its name and "
+    r"value; if not, choose a header and enter its value\."
+)
+
+
+def refused_with_status(sentence: str) -> int | None:
+    """401 or 403 when `sentence` is exactly the site's wording for a server that refused the
+    request with that status, otherwise None."""
+    m = _REFUSED_WORDING.fullmatch(sentence)
+    return int(m.group(1)) if m else None
+
+
+def echoable_url(text: str, header_value: str) -> str:
+    """What may be written back into the address box, or "" for nothing.
+
+    Blank when the header value (stripped, if there is one) occurs in the text, as typed or
+    percent-decoded, or when the text may hold a user name or password ("@"), is longer than a
+    URL may be, or is not printable ASCII.
+    """
+    secret = header_value.strip()
+    if secret:
+        decoded = unquote(text)
+        if any(secret in t for t in (text, decoded, unquote(decoded))):
+            return ""
+    if "@" in text or len(text) > guards.MAX_URL_LENGTH:
+        return ""
+    if not all(" " <= c <= "~" for c in text):
+        return ""
+    return text
+
+
+@dataclass(frozen=True)
+class FormState:
+    """What the lint form shows: the address, one sentence under it and whether the header
+    option is open (with the header chosen in it). Never a header value."""
+
+    url: str = ""
+    error: str | None = None
+    bad_url: bool = False
+    header_open: bool = False
+    header_name: str = ""
+
+    @classmethod
+    def build(cls, *, header_open: bool = False, header_name: str = "", **rest) -> "FormState":
+        chosen = ""
+        if header_open:
+            chosen = header_name if header_name in ALLOWED_HEADERS else ALLOWED_HEADERS[0]
+        return cls(header_open=header_open, header_name=chosen, **rest)
 
 
 REPORT_HEADER = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
@@ -193,6 +263,28 @@ def create_app(
         seconds = max(1, math.ceil(wait))
         return error_page(status, {"Retry-After": str(seconds)}, template.format(seconds=seconds))
 
+    def landing(
+        status: int = 200, headers: dict[str, str] | None = None, **state: object
+    ) -> HTMLResponse:
+        html = env.get_template("index.html").render(
+            current="lint",
+            form=FormState.build(**state),
+            example=example,
+            page=rules_page,
+            local_command=LOCAL_COMMAND,
+        )
+        return HTMLResponse(html, status_code=status, headers=headers)
+
+    def could_not_lint(host: str, sentence: str, status: int, **state: object) -> HTMLResponse:
+        html = env.get_template("could_not_lint.html").render(
+            host=host, sentence=sentence, form=FormState.build(**state)
+        )
+        return HTMLResponse(html, status_code=status)
+
+    def report_gone() -> HTMLResponse:
+        html = env.get_template("report_gone.html").render(form=FormState())
+        return HTMLResponse(html, status_code=404)
+
     def peer_key(request: Request) -> str:
         peer = request.client.host if request.client else None
         # Exactly one Fly-Client-IP value, or none: with several, the first could be the
@@ -203,6 +295,14 @@ def create_app(
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> Response:
+        # A report link that leads nowhere (unknown, malformed, expired, unreadable) says one
+        # thing for all of them. Every other 404 is the plain page.
+        if (
+            exc.status_code == 404
+            and request.method in {"GET", "HEAD"}
+            and request.url.path.startswith("/lint/")
+        ):
+            return report_gone()
         return error_page(exc.status_code, dict(exc.headers) if exc.headers else None)
 
     @app.exception_handler(StorageBusy)
@@ -222,7 +322,7 @@ def create_app(
 
     @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
     async def index() -> HTMLResponse:
-        return page("index.html", current="lint")
+        return landing()
 
     @app.get("/rules", response_class=HTMLResponse)
     async def rules() -> HTMLResponse:
@@ -272,23 +372,48 @@ def create_app(
             form = await read_form(request)
         except FormError as err:
             return error_page(err.status, text=err.detail)
+        typed = form.get("url", "")
+        name = form.get("header_name", "")
+        secret = form.get("header_value", "")
         try:
-            target = parse_target(form.get("url", ""))
-            header = header_from_form(form.get("header_name", ""), form.get("header_value", ""))
+            target = parse_target(typed)
         except Refused as refused:
-            return error_page(400, text=str(refused))
+            return landing(
+                400,
+                error=URL_SENTENCES.get(str(refused), str(refused)),
+                bad_url=True,
+                url=echoable_url(typed, secret),
+            )
+        kept = echoable_url(target.url, secret)
+        try:
+            header = header_from_form(name, secret)
+        except Refused as refused:
+            return landing(400, error=str(refused), url=kept, header_open=True, header_name=name)
         if not app.state.slots.try_acquire():
             return retry_page(503, BUSY, 10)
         try:
             wait = app.state.lint_limiter.check(peer_key(request))
             if wait > 0:
-                return retry_page(429, RATE_LIMITED, wait)
+                seconds = max(1, math.ceil(wait))
+                return landing(
+                    429,
+                    {"Retry-After": str(seconds)},
+                    error=RATE_LIMITED.format(seconds=seconds),
+                    url=kept,
+                )
             try:
                 report = await run_lint(
                     target, header, command=lint_command, timeout_s=run_timeout_s
                 )
             except RunError as err:
-                return error_page(err.status, text=err.sentence)
+                return could_not_lint(
+                    target.host,
+                    err.sentence,
+                    err.status,
+                    url=kept,
+                    header_open=refused_with_status(err.sentence) is not None,
+                    header_name=name,
+                )
         finally:
             app.state.slots.release()
         try:
