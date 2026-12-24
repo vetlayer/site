@@ -211,9 +211,9 @@ def test_the_command_in_deploy_md_prints_what_the_text_says(tmp_path):
 
 DISK_SENTENCE = (
     "The disk must be at least five times the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, "
-    "400 MiB by default), because deleting a full store was measured to need two to three "
+    "300 MiB by default), because deleting a full store was measured to need two to three "
     "times the cap for most sizes of report, and up to 4.8 times in the worst case measured "
-    "(about 1,920 MiB), for the database and its journal together, so never raise the cap without the "
+    "(about 1,440 MiB), for the database and its journal together, so never raise the cap without the "
     "disk."
 )
 
@@ -242,8 +242,8 @@ def test_the_disk_is_five_times_the_store_cap():
 def test_the_two_default_caps_and_the_readme_agree():
     from vetlayer_site.storage import DEFAULT_MAX_BYTES
 
-    assert DEFAULT_MAX_BYTES == DEFAULT_MAX_STORE_BYTES == 400 * 1024 * 1024
-    row = f"| `VETLAYER_SITE_MAX_STORE_BYTES` | `{DEFAULT_MAX_STORE_BYTES}` (400 MiB) |"
+    assert DEFAULT_MAX_BYTES == DEFAULT_MAX_STORE_BYTES == 300 * 1024 * 1024
+    row = f"| `VETLAYER_SITE_MAX_STORE_BYTES` | `{DEFAULT_MAX_STORE_BYTES}` (300 MiB) |"
     assert row in _read("README.md")
 
 

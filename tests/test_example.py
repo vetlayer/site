@@ -315,3 +315,9 @@ def test_the_r9_sentence_comes_from_the_tools_wording_table_in_all_three_forms(t
     assert only.r9_sentence == WORDING["R9"].lead_only.format(S="Solo")
     clean = load_example(_write(tmp_path, [tool("show_thing", LONG)], name="calm"))
     assert clean.r9_sentence is None
+
+
+def test_the_r5_step_asks_for_fuller_descriptions(client):
+    html = client.get("/example").text
+    assert "Write fuller descriptions for 9 tools" in html
+    assert "Say when to use each tool" not in html

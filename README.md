@@ -57,7 +57,7 @@ All are environment variables; none is required.
 | `VETLAYER_SITE_CONTENT_DIR` | `content/` next to the package | Folder with `rules.md` and `posts/`. |
 | `VETLAYER_SITE_DATA_DIR` | `./data` | Where `site.db` lives (gitignored). |
 | `VETLAYER_SITE_MAX_CONCURRENT` | `2` | Lint runs at once; a third visitor gets a 503 straight away. |
-| `VETLAYER_SITE_MAX_STORE_BYTES` | `419430400` (400 MiB) | Cap on stored report bytes; visitor reports are deleted first, oldest first, then the others, oldest first. |
+| `VETLAYER_SITE_MAX_STORE_BYTES` | `314572800` (300 MiB) | Cap on stored report bytes; visitor reports are deleted first, oldest first, then the others, oldest first. |
 | `VETLAYER_SITE_BADGE_HOSTS` | empty | Hosts that have a badge (see The badge), separated by commas or spaces. An invalid entry stops the site at startup. |
 | `VETLAYER_SITE_TRUST_FLY_CLIENT_IP` | off | Set to `1` behind Fly.io so the rate limit uses `Fly-Client-IP`. Leave off anywhere else, because the header can be forged. |
 

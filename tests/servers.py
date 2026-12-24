@@ -34,7 +34,10 @@ class _Quiet(ThreadingHTTPServer):
 
 
 class BikeServer:
-    """`mode`: ok, hostile, echo, padparam, slow, endless, bomb, redirect, bigdesc, manytools."""
+    """One server on loopback, in one of these modes.
+
+    ok, hostile, echo, padparam, slow, stall, endless, bomb, redirect, bigdesc, manytools.
+    """
 
     def __init__(
         self,
@@ -90,6 +93,8 @@ class BikeServer:
                     self._initialize(mid, msg)
                 elif method == "tools/list":
                     tools = list(TOOLS)
+                    if me.mode == "stall":  # it answered `initialize`, and now says nothing
+                        me.stop_event.wait(me.delay_s)
                     if me.mode == "padparam":
                         # a parameter named after the credential it was given, behind some text
                         given = self.headers.get("X-API-Key") or self.headers.get("Authorization")
