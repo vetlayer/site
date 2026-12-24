@@ -839,6 +839,19 @@ def test_the_homepage_form_stores_the_address_and_the_time_and_nothing_else(make
     assert "evil.example" not in r.text and "visitor@example.com" not in r.text.lower()
 
 
+def test_the_query_string_is_never_read_as_the_form(make):
+    # an address in a URL can end up in a proxy's log, so only the body counts
+    app, client = make()
+    rid = make_report(client)
+    r = client.post("/updates?email=a@example.com", data={"x": "1"})
+    assert r.status_code == 400
+    assert app.state.storage.update_count() == 0
+    r = client.post(f"/updates?report={rid}", data={"email": "a@example.com"})
+    assert r.status_code == 200
+    rows = app.state.storage._db.execute("select email, host from updates")
+    assert rows.fetchall() == [("a@example.com", "")]
+
+
 def test_the_thank_you_is_the_same_for_both_forms_and_for_repeats(make, clocks):
     app, client = make()
     rid = make_report(client)
