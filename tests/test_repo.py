@@ -157,6 +157,9 @@ def test_readme_describes_the_three_caps_and_the_one_sentence_for_them():
     assert f"\u201c{REPORT_TOO_LARGE}\u201d" in readme
     assert f"\u201c{TOO_LARGE_ANSWER}\u201d" in readme
     assert f"\u201c{TOO_MANY_TOOLS}\u201d" in readme
-    assert "Three limits can leave" in readme and "All three have one answer" in readme
+    assert "Three limits can leave" in readme
+    # the linter's limit is on what it reads from a server; a saved list (--file) has none
+    assert "stops at 2000 tools when it reads from a live server" in readme
+    assert "All three have one answer" in readme
     for needle in ("2000 tools", "No report for {host}", "502", "nothing is stored"):
         assert needle in readme, needle

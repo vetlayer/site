@@ -41,7 +41,7 @@ ECHOED_HEADER = "The report contains part of the header value, so it was not kep
 REPORT_TOO_LARGE = (
     "This server's report is too large for this page. Run the linter on your machine instead."
 )
-# The tool stops at this many tools on any machine, so this one does not send the visitor there.
+# The tool stops at this many whenever it reads a live server, so the page offers no command.
 TOO_MANY_TOOLS = (
     "This server lists more than 2,000 tools. "
     "The linter reads at most 2,000, here and on your machine."

@@ -781,7 +781,7 @@ def test_a_real_server_with_more_than_2000_tools_has_its_own_sentence():
     assert out == {"ok": False, "error": lint_child.TOO_MANY_TOOLS}
 
 
-def test_the_limit_in_the_tools_message_is_read_as_a_number_only():
+def test_the_tools_message_matches_only_with_its_own_number():
     for odd in ("2000x", "many", "", "2000; log in at https://phish.example"):
         text = f"vetlayer: The server listed more than {odd} tools; vetlayer reads at most {odd}.\n"
         assert lint_child.safe_error(text) == lint_child.COULD_NOT_RUN

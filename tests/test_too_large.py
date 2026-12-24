@@ -6,8 +6,9 @@ Each is a 502 with nothing stored, the could-not-lint layout headed "No report f
 one sentence, the local command, and the form under it with the address filled in.
 Refusals first: every case is checked the same way.
 
-A server that lists more than 2000 tools is not one of them. The tool stops there on any machine,
-so nothing was linted and there is no command to offer: it is a could-not-lint page.
+A server that lists more than 2000 tools is not one of them. The tool stops there
+whenever it reads a live server, so nothing was linted, and the `--url` command would stop too:
+it is a could-not-lint page with no command.
 """
 
 # ruff: noqa: F811  (the fixtures are imported from test_lint_routes and used by name)
@@ -16,6 +17,7 @@ import asyncio
 import html as htmllib
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -35,6 +37,7 @@ from vetlayer_site import app as app_module
 from vetlayer_site import lint_child
 from vetlayer_site.app import LOCAL_COMMAND, MAX_PAGE_BYTES
 
+ROOT = Path(__file__).resolve().parent.parent
 SENTENCE = (
     "This server's report is too large for this page. Run the linter on your machine instead."
 )
@@ -149,6 +152,12 @@ def test_the_page_limit_counts_bytes_not_characters(make, monkeypatch):
     assert page.status_code == 200 and len(page.text) < len(page.content)
     monkeypatch.setattr(app_module, "MAX_PAGE_BYTES", len(page.text))
     assert client.get(f"/lint/{wide}").status_code == 502
+
+
+def test_the_form_mockup_has_both_sentences():
+    mockup = (ROOT / "design" / "mockups" / "form-states.html").read_text(encoding="utf-8")
+    assert f"<td>{lint_child.TOO_MANY_TOOLS}</td>" in mockup
+    assert f"<td>{SENTENCE}</td>" in mockup
 
 
 def test_a_stored_report_whose_page_has_become_too_large_gets_the_too_large_page(make, monkeypatch):
