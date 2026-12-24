@@ -262,13 +262,45 @@ def noise(n):
     return '{"server": "' + os.urandom(n // 2).hex() + '"}'
 
 
-def test_the_report_cap_is_64_kib_compressed():
-    assert MAX_REPORT_BYTES == 64 * 1024
+def test_the_report_cap_is_256_kib_compressed():
+    assert MAX_REPORT_BYTES == 256 * 1024 == 262144
+
+
+def hex_report(n):
+    """A report of n random hex characters from a fixed seed: it compresses to about 0.57 n."""
+    import random
+
+    rng = random.Random(7)
+    return '{"server": "' + "".join(rng.choices("0123456789abcdef", k=n)) + '"}'
+
+
+def test_a_report_between_64_and_256_kib_compressed_is_stored_and_read_back(store):
+    text = hex_report(300_000)
+    size = len(zlib.compress(text.encode(), 6))
+    assert 64 * 1024 < size < 256 * 1024
+    rid = store.put("a.example", 0, text)
+    assert store.get(rid).report_json == text
+
+
+def test_a_report_of_exactly_the_cap_is_kept_and_one_byte_more_is_refused(tmp_path, clock):
+    # The cap is set from the size itself: another zlib build compresses to another size.
+    text = hex_report(20_000)
+    size = len(zlib.compress(text.encode(), 6))
+    exact = Storage(tmp_path / "exact.db", clock=clock, max_report_bytes=size)
+    assert exact.get(exact.put("a.example", 0, text)).report_json == text
+    exact.close()
+    under = Storage(tmp_path / "under.db", clock=clock, max_report_bytes=size - 1)
+    kept = under.put("a.example", 0, REPORT)
+    with pytest.raises(ReportTooLarge):
+        under.put("b.example", 0, text)
+    assert under.count() == 1  # nothing stored and nothing evicted
+    assert under.get(kept) is not None
+    under.close()
 
 
 def test_a_report_over_the_cap_raises_a_named_error_and_stores_nothing(store):
     with pytest.raises(ReportTooLarge):
-        store.put("a.example", 0, noise(200_000))
+        store.put("a.example", 0, noise(700_000))
     assert store.count() == 0
 
 
