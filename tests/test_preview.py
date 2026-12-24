@@ -21,7 +21,7 @@ from vetlayer_site.settings import Settings
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = ROOT / "vetlayer_site" / "static" / "preview.png"
 HOME_DESCRIPTION = (
-    "Vetlayer checks an MCP server's tool list against fourteen published design rules. "
+    "Vetlayer checks an MCP server's tool list against published design rules. "
     "Paste a URL. No tool is called."
 )
 RULES_DESCRIPTION = (
@@ -34,8 +34,7 @@ EXAMPLE_DESCRIPTION = (
 POSTS_DESCRIPTION = "Posts from Vetlayer about tools for agents."
 REPORT_TITLE = "A Vetlayer lint report"
 REPORT_DESCRIPTION = (
-    "One MCP server's tool list, checked against fourteen published design rules. "
-    "The link is unlisted."
+    "One MCP server's tool list, checked against published design rules. The link is unlisted."
 )
 HOSTILE = '"><script>alert(1)</script>&amp;'
 FIXED = {
@@ -100,7 +99,7 @@ def site(content_dir, data_dir):
         "2026-01-02",
         "A short opening paragraph with `code` and a [link](/rules) in it.\n\nSecond paragraph.\n",
     )
-    write_post(content_dir, "long", "Long", "2026-01-03", ("word " * 80).strip() + "\n\nMore.\n")
+    write_post(content_dir, "long", "Long", "2026-01-03", ("words " * 80).strip() + "\n\nMore.\n")
     app = create_app(Settings(content_dir=content_dir, data_dir=data_dir), lint_command=fake("ok"))
     return app, TestClient(app, raise_server_exceptions=False, follow_redirects=False)
 
@@ -201,8 +200,7 @@ def test_a_long_first_paragraph_is_cut_at_a_word_end_within_200_characters(site)
     _, client = site
     d = one(client.get("/posts/long").text, "description")
     assert d.endswith("…") and len(d) <= 200
-    assert d[:-1].split(" ")[-1] == "word" and not d[:-1].endswith(" ")
-    assert d.startswith("word word")
+    assert set(d[:-1].split(" ")) == {"words"}  # the last word is whole
 
 
 def test_a_title_with_markup_is_escaped_in_the_tags(site):
@@ -226,7 +224,8 @@ def test_a_forged_host_header_changes_nothing(site, path):
 
 def test_a_stored_report_gives_a_preview_nothing_of_the_server(site):
     app, client = site
-    report = report_sets.clean().model_copy(update={"server": HOSTILE, "server_version": HOSTILE})
+    # a report with findings, so a tool name, a rule or a count in a tag would be seen
+    report = report_sets.example().model_copy(update={"server": HOSTILE, "server_version": HOSTILE})
     rid = app.state.storage.put("shop.example", 0, report.model_dump_json())
     html = client.get(f"/lint/{rid}").text
     assert one(html, "og:title") == REPORT_TITLE
@@ -307,3 +306,18 @@ def test_every_page_has_each_tag_exactly_once(site):
         for key in ("og:image", "og:url"):
             for value in seen.get(key, []):
                 assert value.startswith("https://vetlayer.dev/"), (path, key)
+
+
+def test_no_preview_says_a_run_covers_all_fourteen_rules(site):
+    """The linter checks a part of the fourteen; every report page says so itself."""
+    app, client = site
+    rid = app.state.storage.put("shop.example", 0, report_sets.clean().model_dump_json())
+    for path in ("/", "/nope", f"/lint/{rid}"):
+        assert "fourteen" not in one(client.get(path).text, "description"), path
+
+
+def test_the_picture_text_names_the_line_on_the_picture(site):
+    _, client = site
+    alt = one(client.get("/").text, "og:image:alt")
+    assert "Agents can\u2019t ask what you meant." in alt
+    assert "Agents can\u2019t ask what you meant." in (ROOT / "design/preview.html").read_text()
