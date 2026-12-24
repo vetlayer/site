@@ -381,3 +381,13 @@ def test_the_homepage_lead_has_the_measure_of_a_reports_lead():
     lead = re.search(r"\.lead\s*{[^}]*max-width:\s*(\d+ch)", CSS_NO_COMMENTS)
     big = re.search(r"\.start \.big\s*{[^}]*max-width:\s*(\d+ch)", CSS_NO_COMMENTS)
     assert lead and big and big.group(1) == lead.group(1)
+
+
+def test_the_corner_cell_of_the_two_ways_table_has_its_own_width():
+    """`.ways td { width: 44% }` would stretch the empty corner cell of the header row (a td, so
+    that it is not an empty header) and push the label column from 138px to 500px."""
+    assert declared("", ".ways td", "width", "44%")
+    assert declared("", ".ways thead td", "width", "auto")
+    # and it must be a rule that beats `.ways td` without beating the phone block
+    specificity = lambda sel: (sel.count("."), len(re.findall(r"(?<![.\w-])[a-z]+", sel)))  # noqa: E731
+    assert specificity(".ways thead td") > specificity(".ways td")
