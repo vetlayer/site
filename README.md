@@ -19,7 +19,7 @@ Every page carries a title, a description and an image for the preview a link sh
 
 ## Unlisted reports
 
-"Unlisted" means the site gives a crawler no way to a visitor's report: its page and downloads are marked `noindex, nofollow` (also when the link is gone or errors), `/robots.txt` asks crawlers to stay out of `/lint/`, no page of the site links to a report, and every response says `Referrer-Policy: no-referrer`, so the id does not travel to another site. It does not mean private: anyone who has the link can open the report until it expires after 7 days. If someone posts the link in public, a search engine that obeys `robots.txt` will not read the report, but it does not see `noindex` either and may list the bare address; a link-preview service that obeys it shows no preview for a report. The server's access log is off, so the id is not written to a log either.
+"Unlisted" means the site gives a crawler no way to a visitor's report: its page and downloads are marked `noindex, nofollow` in a header, and the page in a `robots` meta tag as well (also when the link is gone or errors), no page of the site links to a report, and every response says `Referrer-Policy: no-referrer`, so the id does not travel to another site. It does not mean private: anyone who has the link can open the report until it expires after 7 days. There is no `robots.txt` on purpose: a crawler that is kept out of `/lint/` never reads the `noindex`, and could still list the bare address of a report whose link someone posted in public. The server's access log is off, so the id is not written to a log either.
 
 ## Fonts
 
