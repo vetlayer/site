@@ -140,14 +140,21 @@ def test_missing_url_is_400(make):
         "x" * 3000,
     ],
 )
-def test_bad_urls_are_400_pages_that_never_echo_the_url(make, url):
+def test_bad_urls_are_400_pages_that_echo_the_url_only_in_the_address_box(make, url):
     _, client = make()
     r = lint(client, url=url)
     assert r.status_code == 400
     assert r.headers["content-type"].startswith("text/html")
-    assert (
-        HEADER_MARKER not in r.text and PATH_MARKER not in r.text and "shop.example" not in r.text
-    )
+    # Since the design pass the address may come back, in the value of the #url input and
+    # nowhere else, once; an address with a user name, an over-long or a non-ASCII one never.
+    box = [a for t, a in parse(r.text).tags if t == "input" and a.get("id") == "url"][0]
+    value = box.get("value")
+    rest = r.text.replace(value, "", 1) if value else r.text
+    assert value is None or r.text.count(value) == 1
+    assert HEADER_MARKER not in r.text
+    assert PATH_MARKER not in rest and "shop.example" not in rest
+    if "@" in url or len(url) > 2048:
+        assert value is None
     assert 'href="/"' in r.text
     assert_security_headers(r)
 
@@ -285,7 +292,11 @@ def test_run_errors_are_html_pages_with_the_fixed_sentence(make, mode, status, s
     assert r.status_code == status
     assert r.headers["content-type"].startswith("text/html")
     assert sentence in r.text.replace("&#39;", "'")
-    assert HEADER_MARKER not in r.text and PATH_MARKER not in r.text
+    # the address comes back in the address box (only there, once); the header value never
+    box = [a for t, a in parse(r.text).tags if t == "input" and a.get("id") == "url"][0]
+    assert box["value"] == f"{URL}/{PATH_MARKER}"
+    assert r.text.count(PATH_MARKER) == 1
+    assert HEADER_MARKER not in r.text
     assert 'href="/"' in r.text
     assert_security_headers(r)
 
@@ -438,7 +449,9 @@ def test_unknown_and_malformed_ids_are_the_same_404(make, rid):
     first = lint(client)  # a real report exists so this is not an empty database
     assert first.status_code == 303
     r = client.get(f"/lint/{rid}")
-    reference = client.get("/lint/" + "b" * 22)
+    # a path with dot segments is cleaned by the client before it is sent: not a report link
+    under_lint = r.request.url.path.startswith("/lint/")
+    reference = client.get("/lint/" + "b" * 22 if under_lint else "/no-such-page")
     assert r.status_code == 404
     assert r.text == reference.text
     assert_security_headers(r)

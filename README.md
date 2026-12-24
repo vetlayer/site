@@ -2,7 +2,19 @@
 
 The public site for [Vetlayer](https://github.com/vetlayer/vetlayer), served at vetlayer.dev.
 
-It has a home page, the design rules at `/rules` (every finding from `vetlayer lint` links to an anchor there, such as `/rules#r9`), a list of posts, and a form that lints a public MCP server. The form only ever runs `tools/list` against the URL a visitor gives; it never calls a tool. A header value entered in the form is used for that one run and is never logged or stored. There is no JavaScript, no analytics and no third-party script on any page.
+It has a home page with a form that lints a public MCP server, the design rules at `/rules` (every finding from `vetlayer lint` links to an anchor there, such as `/rules#r9`), an example report at `/example`, and a list of posts. The form only ever runs `tools/list` against the URL a visitor gives; it never calls a tool. A header value entered in the form is used for that one run and is never logged or stored.
+
+The site serves one small script of its own, `vetlayer_site/static/site.js`. It does two things: when the form is sent it turns the button off, changes its label to "Reading the tool list" and shows a sentence saying the server is being asked, so a second click cannot use up the visitor's one run a minute; and it adds a Copy button to each command block, which copies the command as it is shown. Every page works with the script missing or blocked: the form posts as usual and the command can be selected by hand. There is no analytics and no third-party script, font or image on any page. The script makes no network call and keeps nothing. Pages carry no inline script; the content security policy allows scripts, fonts and images from the site itself and nowhere else (inline styles are allowed, for the report's own stylesheet).
+
+## What the pages show
+
+- `/example` is the invented bike shop's report. The server's saved tool list is `vetlayer_site/example_data/bikeshop.json`; it is linted once when the site starts, and every number and sentence about it on the home page, on `/rules` and on `/example` is worked out from that report. Nothing is typed in by hand, so the examples cannot drift from what the pinned linter says. It runs no lint and stores nothing. It can be indexed, unlike a visitor's own report.
+- A refusal shows its sentence under the address box; a failed run gets the could-not-lint page with the sentence above the form. The address the visitor typed is written back into the form's own address box so it can be fixed, unless it is longer than a URL may be, holds a character that is not plain ASCII, or holds the header value or a run of its credential (the same check that throws a report away), or an `@`. Those are looked for in the address as typed and again after up to three rounds of percent-decoding (with `+` also read as a space); an address that would still change after the third round is not written back. The words "that server" replace a host name that holds the header value, and a sentence that holds it is replaced by a fixed one. The full address is never stored or logged; a report keeps only the host name. The header value is never written back. While a run is on its way the script hides the sentence, and the back button brings it back.
+- `/rules` is made from `content/rules.md` (below) and the example report.
+
+## Fonts
+
+The pages use Atkinson Hyperlegible Next (400, 500, 700 and 800) and Atkinson Hyperlegible Mono (400 and 600), served from `vetlayer_site/static/fonts/` as woff2 files, with `font-display: swap` and system fonts as the fallback. They come from the npm `@fontsource` packages for those two families (version 5.3.1), the Latin subset, and are under the SIL Open Font License 1.1. Each family's license text sits beside its files, and both are named in `NOTICE`.
 
 ## Run it locally
 
@@ -14,6 +26,18 @@ uv run uvicorn vetlayer_site.main:app --port 8000 --no-access-log
 Then open http://127.0.0.1:8000/. Always run it with `--no-access-log`: uvicorn's access log would write every visitor's IP address, and the site is built to keep none. The site's own code logs nothing.
 
 Content lives in `content/`: `rules.md` and one Markdown file per post in `content/posts/` (front matter is `---`, `title: ...`, `date: YYYY-MM-DD`, `---`).
+
+## The rules file
+
+`content/rules.md` is read in a strict format, and the site refuses to start, naming the line or the rule, if it is wrong. It is a `# ` title, one lead sentence, then `## ` groups (each with its own name) holding rules in order, R1, R2 and so on with no gaps. A rule is a line `**R5. The title.** One principle sentence.` followed by up to three lines:
+
+```
+- When it fires: A sentence (required when the rule is checked from a tool list).
+- Severity: critical, warning, info
+- Checked from: a tool list
+```
+
+`Severity` lists one to three of `critical`, `warning`, `info`, each once. `Checked from` is `a tool list`, `a recorded session` or `your playbooks`. Every rule the linter runs must be on the page, and every rule marked `a tool list` must be one the linter runs. Text is plain: the page escapes all of it.
 
 ## Settings
 
@@ -58,6 +82,10 @@ The host is shared by all paths and ports on it, so the badge is for the most re
 ## Deploy
 
 See `DEPLOY.md` (Fly.io, one machine, for the maintainer).
+
+## Design
+
+`design/` is the spec for how the pages look: `design/tokens.md` has the colors, type and every component, and `design/README.md` says what the mockups in `design/mockups/` show that is not true yet. Where a mockup and `tokens.md` disagree, `tokens.md` wins. The tests in `tests/test_design.py`, `test_layout.py` and `test_rules_page.py` check the stylesheet and the pages against them.
 
 ## Test it
 

@@ -1,21 +1,73 @@
 {% extends "base.html" %}
+{% from "_lint_form.html" import lint_form %}
+{% from "_signs.html" import chip %}
+{% from "_rulecols.html" import rulecols %}
+{% block title %}Vetlayer: lint an MCP server{% endblock %}
 {% block content %}
-<h1>Vetlayer vets the MCP server your customers' AI agents use.</h1>
-<p>Vetlayer is an open-source linter for the MCP server your customers' AI agents use: it grades the server's tool definitions against a published set of design rules. Installed, it runs entirely on your machine; the form below runs the same check from this site.</p>
-<form method="post" action="/lint">
-<label for="url">MCP server URL</label>
-<input id="url" name="url" type="url" required placeholder="https://example.com/mcp">
-<label for="header_name">Header (optional)</label>
-<select id="header_name" name="header_name">
-<option value="">None</option>
-<option value="Authorization">Authorization</option>
-<option value="X-API-Key">X-API-Key</option>
-</select>
-<label for="header_value">Header value</label>
-<input id="header_value" name="header_value" type="password" autocomplete="off">
-<p>Badges are enabled per host, on request. This check does not change any badge.</p>
-<button type="submit">Lint this server</button>
-</form>
-<p class="muted">The header is used for this one run and never stored. The run only asks the server for its list of tools; it never calls one.</p>
-<p><a href="https://github.com/vetlayer/vetlayer">Vetlayer on GitHub</a> &middot; <a href="/rules">The design rules</a></p>
+{%- set card = example.card -%}
+<section class="hero"><div class="wrap">
+<h1 class="h1">Agents can’t ask what you meant.</h1>
+<p class="lede">An agent picks a tool from its name, its description and its parameters, and nothing else. Vetlayer checks that list against fourteen published design rules and shows you where an agent will have to guess.</p>
+{{ lint_form(form, "#local") }}
+</div></section>
+<section class="sec"><div class="wrap">
+<div class="sec-head"><h2 class="h2">What comes back</h2><p class="sub">One report, at a link you can forward. This one is {{ example.server }}, a made-up server with {{ number_word(example.tools) }} {{ "tool" if example.tools == 1 else "tools" }}, written to break the rules.</p></div>
+<div class="back">
+<div class="start"><p class="k">Where to start</p><p class="big">{% if example.r9_tools %}{{ number_word(example.r9_tools) | capitalize }} of {{ example.server }}’s {{ number_word(example.tools) }} {{ "tool" if example.tools == 1 else "tools" }} {{ "writes" if example.r9_tools == 1 else "write" }} without asking a person.{% else %}Nothing to fix. Every rule that reads a tool list came back clean.{% endif %}</p>
+<dl class="stats"><div><dt>Tools</dt><dd>{{ example.tools }}</dd></div><div><dt>Critical</dt><dd>{{ example.critical }}</dd></div><div><dt>Warnings</dt><dd>{{ example.warning }}</dd></div></dl>
+<a class="more" href="/example">Open the bike shop report</a></div>
+{% if card -%}
+<article class="card">
+<div class="card-top">{{ chip(card.severity) }}<span class="tn">{{ card.tool }}</span></div>
+<div class="card-rule"><b>{{ card.rule }}</b><span>{{ card.title }}</span></div>
+<dl class="card-grid"><div><dt>As served</dt><dd>“{{ card.description }}”</dd></div><div><dt>Parameters</dt><dd class="mono">{{ card.required | join(", ") or "none" }}</dd></div>
+<div><dt>Looks like</dt><dd>A write: “delete” in its name</dd></div><div><dt>Missing</dt><dd>A confirmation token</dd></div></dl>
+<p class="card-fix fix"><b>Fix</b>{{ card.fix }}</p>
+</article>
+{%- endif %}
+</div></div></section>
+<section class="sec tint"><div class="wrap">
+<div class="sec-head"><h2 class="h2">A run never calls a tool</h2></div>
+<div class="runline">
+<div class="step"><p class="st">You paste one URL</p><p>A public https MCP server over streamable HTTP. If it needs a key, send one header with the run.</p></div>
+<div class="step"><p class="st mono">initialize</p><p>Vetlayer connects and completes the MCP handshake.</p></div>
+<div class="step"><p class="st mono">tools/list</p><p>It asks for the tool list. That list is all it reads.</p></div>
+<div class="step never"><p class="st mono">tools/call</p><p>Never sent. No tool runs.</p></div>
+<div class="step"><p class="st">You read the report</p><p>A few seconds later, at an unlisted link. It is kept for up to 7 days, then deleted.</p></div>
+</div></div></section>
+<section class="sec"><div class="wrap">
+<div class="sec-head"><h2 class="h2">Fourteen rules, published in full</h2><p class="sub">Each one says how a tool list should be written for an agent, and when the linter fires. Every finding in a report links to its rule.</p></div>
+{{ rulecols(page, "/rules") }}
+<a class="more" href="/rules">Read the fourteen rules</a>
+</div></section>
+<section class="sec" id="local"><div class="wrap">
+<div class="sec-head"><h2 class="h2">Two ways to run it</h2><p class="sub">The same linter and the same rules, on the site or on your machine.</p></div>
+<table class="ways">
+<thead><tr><th></th><th>On vetlayer.dev</th><th>On your machine and in CI</th></tr></thead>
+<tbody>
+<tr><th>You give it</th><td data-l="On vetlayer.dev">One public https URL. Add an Authorization or X-API-Key header if the server needs one.</td><td data-l="On your machine and in CI">A URL, a command that starts a local server, or a saved tool list.</td></tr>
+<tr><th>It does</th><td data-l="On vetlayer.dev">Connects, asks for the tool list and never calls a tool.</td><td data-l="On your machine and in CI">The same, from your machine. Nothing leaves it.</td></tr>
+<tr><th>You get</th><td data-l="On vetlayer.dev">A report at an unlisted link, kept for up to 7 days. Download it as JSON or copy it as Markdown.</td><td data-l="On your machine and in CI">Text, JSON, Markdown or HTML, and an exit code your CI can fail on.</td></tr>
+</tbody></table>
+<div class="local"><h3 class="h3">Run it locally</h3>
+<div class="cmd"><pre><span class="p">$ </span><code>{{ local_command }} <span class="a a-url">--url https://mcp.example.com/mcp</span><span class="a a-stdio">--stdio "python server.py"</span><span class="a a-file">--file tools-list.json</span><span class="a a-header"> --header "Authorization: Bearer $TOKEN"</span><span class="a a-warn"> --fail-on warning</span><span class="a a-json"> --format json</span><span class="a a-md"> --format markdown</span><span class="a a-html"> --format html</span></code></pre></div>
+<details class="hdr optsb"><summary>Add options to this command</summary><div class="builder"><fieldset><legend>What to lint</legend>
+<label><input type="radio" name="src" class="s-url" checked> A server URL</label>
+<label><input type="radio" name="src" class="s-stdio"> A local server command</label>
+<label><input type="radio" name="src" class="s-file"> A saved tool list</label></fieldset>
+<fieldset><legend>Options</legend>
+<label><input type="checkbox" class="o-header"> Send a header</label>
+<label><input type="checkbox" class="o-warn"> Fail on warnings too</label></fieldset>
+<fieldset><legend>Output</legend>
+<label><input type="radio" name="fmt" checked> Text</label>
+<label><input type="radio" name="fmt" class="f-json"> JSON</label>
+<label><input type="radio" name="fmt" class="f-md"> Markdown</label>
+<label><input type="radio" name="fmt" class="f-html"> HTML</label></fieldset></div></details>
+<p class="note">Nothing leaves your machine.</p></div>
+</div></section>
+<section class="sec pine"><div class="wrap real">
+<div><h2 class="h2">What we found on real servers</h2>
+<p class="sub">We linted three real public servers, with 11, 47 and 139 tools. Every one had at least one critical finding. On the largest, 93 of the 139 tools look like writes with no step where a person confirms.</p>
+<p class="sub">In January we lint every public server in the MCP registry and publish the numbers, dated and reproducible. A vendor gets its own report before anything names it.</p></div>
+</div></section>
 {% endblock %}

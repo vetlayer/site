@@ -1,0 +1,301 @@
+{
+  "server_name": "bikeshop",
+  "tools": [
+    {
+      "name": "get_tickets",
+      "description": "Get tickets.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "default": "",
+            "description": "Status filter: open, in_progress, done",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "description": "Options.",
+            "type": "object"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_tickets",
+      "description": "Get tickets.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "default": "",
+            "description": "Status filter: open, in_progress, done",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "description": "Options.",
+            "type": "object"
+          }
+        }
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_ticket_by_id",
+      "description": "Get ticket.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "post_tickets",
+      "description": "Create ticket.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "customer_name": {
+            "type": "string"
+          },
+          "customer_phone": {
+            "type": "string"
+          },
+          "bike_type": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": "string"
+          },
+          "assignee": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_name",
+          "customer_phone",
+          "bike_type",
+          "problem",
+          "priority",
+          "due_date",
+          "assignee"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "put_ticket_by_id",
+      "description": "Update ticket.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "integer"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "customer_phone": {
+            "type": "string"
+          },
+          "bike_type": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": "string"
+          },
+          "assignee": {
+            "type": "string"
+          },
+          "status": {
+            "description": "Status: open, in_progress, done",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "customer_name",
+          "customer_phone",
+          "bike_type",
+          "problem",
+          "priority",
+          "due_date",
+          "assignee",
+          "status"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "delete_ticket",
+      "description": "Delete ticket.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_customers",
+      "description": "Get customers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_customer_by_id",
+      "description": "Get customer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "customer_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "customer_id"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "post_ticket_comments",
+      "description": "Add comment.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "integer"
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "comment"
+        ]
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

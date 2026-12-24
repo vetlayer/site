@@ -3,13 +3,17 @@
 import asyncio
 import contextlib
 import math
+import mimetypes
+import re
 import sqlite3
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
@@ -18,8 +22,10 @@ from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException
 from vetlayer.render import Report, to_html
 
+from vetlayer_site import guards, lint_child
 from vetlayer_site.badge import render_badge, render_not_enabled
-from vetlayer_site.content import load_posts, render_rules
+from vetlayer_site.content import RulesError, load_posts, load_rules
+from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
 from vetlayer_site.limiter import SlidingWindowLimiter, client_key
@@ -53,6 +59,110 @@ UPDATES_LIMITED = "Please wait {seconds} seconds before sending another address.
 EMAIL_BAD = "Enter an email address such as name@example.com."
 UNEXPECTED = "The server hit an error. Nothing you entered was kept."
 TOO_LARGE_TO_KEEP = "The report is too large to keep, so it was not saved."
+
+
+URL_SENTENCE = "Enter an address that starts with https:// and names a host."
+# The refusals that read the same to a visitor: no scheme, no host, nothing typed.
+URL_SENTENCES = {
+    guards.URL_SCHEME: URL_SENTENCE,
+    guards.URL_HOST: URL_SENTENCE,
+    guards.URL_EMPTY: URL_SENTENCE,
+}
+
+# The command the landing page shows. The package is not on PyPI yet, so it is installed from
+# its repository; once it is, this becomes "uvx vetlayer lint".
+LOCAL_COMMAND = "uvx --from git+https://github.com/vetlayer/vetlayer vetlayer lint"
+
+# The site's own wording for a server that answered 401 or 403 (see lint_child). Strict on
+# purpose: RunError carries no status of the server, so the sentence is all there is to read.
+_REFUSED_WORDING = re.compile(
+    r"(?:The server URL|the server URL|https?://[A-Za-z0-9.\-\[\]:]{1,260})"
+    r" refused the request \(HTTP (401|403)\)\. If you sent a header, check its name and "
+    r"value; if not, choose a header and enter its value\."
+)
+
+
+def refused_with_status(sentence: str) -> int | None:
+    """401 or 403 when `sentence` is exactly the site's wording for a server that refused the
+    request with that status, otherwise None."""
+    m = _REFUSED_WORDING.fullmatch(sentence)
+    return int(m.group(1)) if m else None
+
+
+_DECODE_ROUNDS = 3
+
+
+def _decoded_forms(text: str) -> list[str] | None:
+    """The text, then up to three rounds of percent-decoding, each form also with "+" read as a
+    space. None if the text would still change after the third round."""
+    forms = [text]
+    current = text
+    for _ in range(_DECODE_ROUNDS):
+        current = unquote(current)
+        forms.append(current)
+    if unquote(current) != current:
+        return None
+    return forms + [f.replace("+", " ") for f in forms if "+" in f]
+
+
+def echoable_url(text: str, header_value: str) -> str:
+    """What may be written back into the address box, or "" for nothing.
+
+    Blank when the text is longer than a URL may be or is not printable ASCII (checked first, so
+    no unlimited work is done), when it needs more than three rounds of decoding, when any
+    decoded form (see `_decoded_forms`) may hold a user name or password ("@"), or when the
+    header value, or a run of its credential, occurs in any of them (the check that throws a
+    report away: `lint_child.echoes_header_value`).
+    """
+    if len(text) > guards.MAX_URL_LENGTH:
+        return ""
+    if not all(" " <= c <= "~" for c in text):
+        return ""
+    forms = _decoded_forms(text)
+    if forms is None or any("@" in f for f in forms):
+        return ""
+    if header_value.strip(" \t") and lint_child.echoes_header_value(forms, header_value):
+        return ""
+    return text
+
+
+def shown_only_if_clean(words: str, header_value: str) -> str | None:
+    """`words`, or None if it holds the header value or a run of its credential."""
+    if header_value.strip(" \t") and lint_child.echoes_header_value([words], header_value):
+        return None
+    return words
+
+
+@dataclass(frozen=True)
+class FormState:
+    """What the lint form shows: the address, one sentence under it and whether the header
+    option is open (with the header chosen in it). Never a header value."""
+
+    url: str = ""
+    error: str | None = None
+    bad_url: bool = False
+    header_open: bool = False
+    header_name: str = ""
+
+    @classmethod
+    def build(cls, *, header_open: bool = False, header_name: str = "", **rest) -> "FormState":
+        chosen = ""
+        if header_open:
+            chosen = header_name if header_name in ALLOWED_HEADERS else ALLOWED_HEADERS[0]
+        return cls(header_open=header_open, header_name=chosen, **rest)
+
+
+REPORT_HEADER = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
+
+
+def wrap_report(html: str, footer: str = "") -> str:
+    """The renderer's page with our small header after <body> and `footer` before </body>."""
+    # The server's text is escaped, so these tags appear exactly once, ours.
+    if html.count("<body>") != 1 or html.count("</body>") != 1:
+        raise RuntimeError("unexpected report page")
+    return html.replace("<body>", "<body>\n" + REPORT_HEADER, 1).replace(
+        "</body>", footer + "</body>", 1
+    )
 
 
 def make_environment() -> Environment:
@@ -95,7 +205,10 @@ def create_app(
     wall_clock: Callable[[], float] = time.time,
     purge_interval_s: float = 3600.0,
     db_timeout_s: float = 2.0,
+    example_file: Path = EXAMPLE_FILE,
 ) -> FastAPI:
+    # Some systems have no entry for woff2; StaticFiles reads the system table.
+    mimetypes.add_type("font/woff2", ".woff2")
     storage = Storage(
         settings.data_dir / "site.db",
         clock=wall_clock,
@@ -142,6 +255,7 @@ def create_app(
         lifespan=lifespan,
     )
     env = make_environment()
+    env.globals["number_word"] = number_word
     app.state.settings = settings
     app.state.env = env
     app.state.storage = storage
@@ -150,7 +264,19 @@ def create_app(
     app.state.lint_limiter = SlidingWindowLimiter(clock=clock)
     app.state.updates_limiter = SlidingWindowLimiter(UPDATES_WINDOWS, clock=clock)
 
-    rules_html = render_rules((settings.content_dir / "rules.md").read_text(encoding="utf-8"))
+    example = load_example(example_file)
+    rules_page = load_rules((settings.content_dir / "rules.md").read_text(encoding="utf-8"))
+    for group in rules_page.groups:
+        for rule in group.rules:
+            if rule.checked_from == "a tool list" and rule.id not in example.results:
+                raise RulesError(
+                    f"{rule.id} is checked from a tool list, but the linter does not run it"
+                )
+    on_page = {rule.id for group in rules_page.groups for rule in group.rules}
+    for rule_id in example.results:
+        if rule_id not in on_page:
+            raise RulesError(f"{rule_id} is run by the linter, but missing from the rules page")
+    example_html = wrap_report(to_html(example.report))
     posts = load_posts(settings.content_dir / "posts")
     posts_by_slug = {post.slug: post for post in posts}
 
@@ -168,6 +294,28 @@ def create_app(
         seconds = max(1, math.ceil(wait))
         return error_page(status, {"Retry-After": str(seconds)}, template.format(seconds=seconds))
 
+    def landing(
+        status: int = 200, headers: dict[str, str] | None = None, **state: object
+    ) -> HTMLResponse:
+        html = env.get_template("index.html").render(
+            current="lint",
+            form=FormState.build(**state),
+            example=example,
+            page=rules_page,
+            local_command=LOCAL_COMMAND,
+        )
+        return HTMLResponse(html, status_code=status, headers=headers)
+
+    def could_not_lint(host: str, sentence: str, status: int, **state: object) -> HTMLResponse:
+        html = env.get_template("could_not_lint.html").render(
+            host=host, sentence=sentence, form=FormState.build(**state)
+        )
+        return HTMLResponse(html, status_code=status)
+
+    def report_gone() -> HTMLResponse:
+        html = env.get_template("report_gone.html").render(form=FormState())
+        return HTMLResponse(html, status_code=404)
+
     def peer_key(request: Request) -> str:
         peer = request.client.host if request.client else None
         # Exactly one Fly-Client-IP value, or none: with several, the first could be the
@@ -178,6 +326,14 @@ def create_app(
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, exc: HTTPException) -> Response:
+        # A report link that leads nowhere (unknown, malformed, expired, unreadable) says one
+        # thing for all of them. Every other 404 is the plain page.
+        if (
+            exc.status_code == 404
+            and request.method in {"GET", "HEAD"}
+            and request.url.path.startswith("/lint/")
+        ):
+            return report_gone()
         return error_page(exc.status_code, dict(exc.headers) if exc.headers else None)
 
     @app.exception_handler(StorageBusy)
@@ -197,11 +353,17 @@ def create_app(
 
     @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
     async def index() -> HTMLResponse:
-        return page("index.html")
+        return landing()
 
     @app.get("/rules", response_class=HTMLResponse)
     async def rules() -> HTMLResponse:
-        return page("page.html", title="Design rules", heading=None, body=rules_html)
+        return page(
+            "rules.html",
+            page=rules_page,
+            results=example.results,
+            has_write_up="design-rules" in posts_by_slug,
+            current="rules",
+        )
 
     @app.get("/posts", response_class=HTMLResponse)
     async def post_list() -> HTMLResponse:
@@ -241,23 +403,52 @@ def create_app(
             form = await read_form(request)
         except FormError as err:
             return error_page(err.status, text=err.detail)
+        typed = form.get("url", "")
+        name = form.get("header_name", "")
+        secret = form.get("header_value", "")
         try:
-            target = parse_target(form.get("url", ""))
-            header = header_from_form(form.get("header_name", ""), form.get("header_value", ""))
+            target = parse_target(typed)
         except Refused as refused:
-            return error_page(400, text=str(refused))
+            sentence = URL_SENTENCES.get(str(refused), str(refused))
+            return landing(
+                400,
+                error=sentence,
+                bad_url=True,
+                url=echoable_url(typed, secret),
+            )
+        kept = echoable_url(target.url, secret)
+        try:
+            header = header_from_form(name, secret)
+        except Refused as refused:
+            sentence = str(refused)
+            return landing(400, error=sentence, url=kept, header_open=True, header_name=name)
         if not app.state.slots.try_acquire():
             return retry_page(503, BUSY, 10)
         try:
             wait = app.state.lint_limiter.check(peer_key(request))
             if wait > 0:
-                return retry_page(429, RATE_LIMITED, wait)
+                seconds = max(1, math.ceil(wait))
+                return landing(
+                    429,
+                    {"Retry-After": str(seconds)},
+                    error=RATE_LIMITED.format(seconds=seconds),
+                    url=kept,
+                )
             try:
                 report = await run_lint(
                     target, header, command=lint_command, timeout_s=run_timeout_s
                 )
             except RunError as err:
-                return error_page(err.status, text=err.sentence)
+                host = shown_only_if_clean(target.host, secret) or "that server"
+                sentence = shown_only_if_clean(err.sentence, secret) or lint_child.COULD_NOT_RUN
+                return could_not_lint(
+                    host,
+                    sentence,
+                    err.status,
+                    url=kept,
+                    header_open=refused_with_status(err.sentence) is not None,
+                    header_name=name,
+                )
         finally:
             app.state.slots.release()
         try:
@@ -267,6 +458,11 @@ def create_app(
         except ReportTooLarge:
             return error_page(502, text=TOO_LARGE_TO_KEEP)
         return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
+
+    @app.get("/example")
+    async def example_report() -> Response:
+        # Rendered at startup from the saved bike shop list: no database, no run, no request data.
+        return HTMLResponse(example_html)
 
     @app.get("/lint/{report_id}")
     async def lint_report(report_id: str) -> Response:
@@ -281,16 +477,9 @@ def create_app(
         if report is None:  # stored by an older pin and no longer valid: gone, not an error
             await db(storage.delete, stored.id)
             raise HTTPException(status_code=404)
-        html = to_html(report)
-        # The server's text is escaped, so these tags appear exactly once, ours.
-        if html.count("<body>") != 1 or html.count("</body>") != 1:
-            raise RuntimeError("unexpected report page")
         expires = datetime.fromtimestamp(stored.expires, UTC).strftime("%Y-%m-%d %H:%M UTC")
-        header = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
         footer = env.get_template("report_footer.html").render(expires=expires, report_id=stored.id)
-        html = html.replace("<body>", "<body>\n" + header, 1).replace(
-            "</body>", footer + "</body>", 1
-        )
+        html = wrap_report(to_html(report), footer)
         return HTMLResponse(
             html,
             headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"},

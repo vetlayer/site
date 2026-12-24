@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_lint_form.html" import lint_form %}
+{% block title %}This report is gone{% endblock %}
+{% block content %}
+<section class="rhead"><div class="wrap"><div class="narrow">
+<h1 class="h1 sm">This report is gone</h1>
+<p class="lede">Reports are kept for up to 7 days, then deleted. Lint the server again for a new one.</p>
+</div></div></section>
+<section class="tail"><div class="wrap">
+{{ lint_form(form) }}
+</div></section>
+{% endblock %}

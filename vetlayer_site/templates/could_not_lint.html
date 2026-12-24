@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_lint_form.html" import lint_form %}
+{% block title %}Could not lint {{ host }}{% endblock %}
+{% block content %}
+<section class="rhead"><div class="wrap"><div class="narrow">
+<h1 class="h1 sm">Could not lint {{ host }}</h1>
+<p class="lede">{{ sentence }}</p>
+<p class="note">Nothing was linted, so there is no report.</p>
+</div></div></section>
+<section class="tail"><div class="wrap">
+{{ lint_form(form) }}
+</div></section>
+{% endblock %}

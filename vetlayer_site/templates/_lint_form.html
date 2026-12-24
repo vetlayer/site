@@ -1,0 +1,11 @@
+{#- The lint form (design/tokens.md "The form"). `form` is an app.FormState; `local` is where "run it locally" points ("#local" on the landing page, "/#local" elsewhere). The header value is never written back. -#}
+{% from "_signs.html" import sign %}
+{% macro lint_form(form, local="/#local") -%}
+<form class="ask" method="post" action="/lint">
+<label class="lab" for="url">Server URL</label>
+<div class="ask-row"><input class="field" id="url" name="url" type="url" required inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://mcp.example.com/mcp"{% if form.url %} value="{{ form.url }}"{% endif %}{% if form.bad_url %} aria-invalid="true" aria-describedby="url-err"{% endif %}><button class="btn" type="submit">Lint this server</button></div>
+{% if form.error %}<p class="err" id="url-err" role="alert">{{ sign("critical") }}{{ form.error }}</p>
+{% endif %}<div class="ask-foot"><p>One public https MCP server URL. A run takes a few seconds and never calls a tool. Or <a href="{{ local }}">run it locally</a>.</p>
+<details class="hdr"{% if form.header_open %} open{% endif %}><summary>Send a header with this run</summary><div class="hdr-in"><select class="field" name="header_name" aria-label="Header"><option value=""{% if form.header_name == "" %} selected{% endif %}>No header</option><option value="Authorization"{% if form.header_name == "Authorization" %} selected{% endif %}>Authorization</option><option value="X-API-Key"{% if form.header_name == "X-API-Key" %} selected{% endif %}>X-API-Key</option></select><input class="field" type="password" name="header_value" aria-label="Header value" autocomplete="off" placeholder="Header value"><p>Used for this one run. Never logged, never stored.</p></div></details></div>
+</form>
+{%- endmacro %}

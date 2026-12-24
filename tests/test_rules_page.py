@@ -1,0 +1,304 @@
+"""The /rules page: made from content/rules.md and the example's results, not typed into HTML."""
+
+import re
+from html.parser import HTMLParser
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import write_post
+from tests.test_layout import links
+from tests.test_pages import make_client, parse
+from vetlayer_site.app import create_app
+from vetlayer_site.content import RulesError
+from vetlayer_site.example import load_example
+from vetlayer_site.settings import Settings
+
+RULE_IDS = [f"R{n}" for n in range(1, 15)]
+SESSION_RULES = {"R8", "R10", "R12", "R14"}
+
+
+class Rules(HTMLParser):
+    """Each <article class="rule"> as {id, text pieces by class, chips, links}."""
+
+    def __init__(self):
+        super().__init__()
+        self.articles = {}
+        self.cur = None
+        self.stack = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "article" and a.get("class") == "rule":
+            self.cur = {"id": a["id"], "parts": {}, "chips": [], "links": [], "dds": []}
+            self.articles[a["id"]] = self.cur
+        if self.cur is None:
+            return
+        cls = a.get("class", "")
+        self.stack.append((tag, cls))
+        if tag == "span" and cls.startswith("chip"):
+            self.cur["chips"].append([cls, ""])
+        if tag == "a":
+            self.cur["links"].append([a.get("href"), ""])
+        if tag == "dd":
+            self.cur["dds"].append("")
+
+    def handle_endtag(self, tag):
+        if self.cur is None:
+            return
+        if tag == "article":
+            self.cur = None
+            self.stack = []
+            return
+        while self.stack:
+            if self.stack.pop()[0] == tag:
+                break
+
+    def handle_data(self, data):
+        if self.cur is None or not self.stack:
+            return
+        tag, cls = self.stack[-1]
+        key = cls or tag
+        self.cur["parts"][key] = self.cur["parts"].get(key, "") + data
+        for chip in self.cur["chips"][-1:]:
+            if any(t == "span" and c.startswith("chip") for t, c in self.stack):
+                chip[1] += data
+        if any(t == "a" for t, _ in self.stack):
+            self.cur["links"][-1][1] += data
+        if any(t == "dd" for t, _ in self.stack):
+            self.cur["dds"][-1] += data
+
+
+@pytest.fixture(scope="module")
+def example():
+    return load_example()
+
+
+@pytest.fixture
+def html(client):
+    return client.get("/rules").text
+
+
+@pytest.fixture
+def articles(html):
+    p = Rules()
+    p.feed(html)
+    return p.articles
+
+
+def test_the_page_title_and_hero(html):
+    assert "<title>Fourteen design rules for MCP servers - Vetlayer</title>" in html
+    assert '<h1 class="h1 md">Fourteen design rules for MCP servers</h1>' in html
+    assert (
+        '<p class="lede">Each rule says how a tool list should be written for an agent, and '
+        "when the linter fires. Every finding in a report links to its rule on this page.</p>"
+    ) in html
+    assert '<a class="btn" href="/">Lint a server</a>' in html
+
+
+def test_the_write_up_button_appears_only_when_that_post_exists(content_dir):
+    without = make_client(content_dir).get("/rules").text
+    assert "Read the long write-up" not in without and "/posts/design-rules" not in without
+    write_post(content_dir, "design-rules", "Design rules", "2026-01-02")
+    write_post(content_dir, "other", "Other", "2026-01-03")
+    with_post = make_client(content_dir).get("/rules").text
+    assert '<a class="btn ghost" href="/posts/design-rules">Read the long write-up</a>' in with_post
+    write_post(content_dir, "design-rules", "Design rules", "2026-01-02")
+    only_other = content_dir / "posts" / "design-rules.md"
+    only_other.unlink()
+    assert "write-up" not in make_client(content_dir).get("/rules").text
+
+
+def test_the_severity_legend_has_the_mockups_words(html):
+    assert "Fails a run." in html
+    assert "Reported. A run still passes unless you pass <code>--fail-on warning</code>." in html
+    assert "Reported only." in html
+
+
+def test_anchors_r1_to_r14_exist_once_and_r0_does_not(html):
+    ids = parse(html).ids
+    for rid in RULE_IDS:
+        assert ids.count(rid.lower()) == 1, rid
+    assert "r0" not in ids
+
+
+def test_four_groups_with_their_ranges(html):
+    heads = re.findall(r'<h2 class="h2">(.*?)</h2><span class="rid">(.*?)</span>', html)
+    assert heads == [
+        ("The surface", "R1 to R4"),
+        ("Each tool", "R5 to R8"),
+        ("Writes and safety", "R9 to R12"),
+        ("Workflows and results", "R13 and R14"),
+    ]
+
+
+def test_the_rule_columns_link_every_rule_to_its_anchor(html):
+    cols = html[html.index('<div class="rulecols">') : html.index('<section class="group">')]
+    found = re.findall(r'<span class="rid">(R\d+)</span><a href="#(r\d+)">(.*?)</a>', cols)
+    assert [(a, b) for a, b, _ in found] == [(r, r.lower()) for r in RULE_IDS]
+    assert cols.count("<h3>") == 4
+
+
+def test_the_rule_columns_macro_takes_a_link_prefix(app):
+    from tests.conftest import REAL_CONTENT
+    from vetlayer_site.content import load_rules
+
+    page = load_rules((REAL_CONTENT / "rules.md").read_text())
+    render = lambda prefix: app.state.env.from_string(  # noqa: E731
+        '{% from "_rulecols.html" import rulecols %}{{ rulecols(page, prefix) }}'
+    ).render(page=page, prefix=prefix)
+    assert 'href="#r1"' in render("") and 'href="/rules#r14"' in render("/rules")
+    assert 'href="#r1"' not in render("/rules")
+
+
+def test_each_rule_is_an_article_with_its_text_from_the_file(articles):
+    from tests.conftest import REAL_CONTENT
+    from vetlayer_site.content import load_rules
+
+    rules = [r for g in load_rules((REAL_CONTENT / "rules.md").read_text()).groups for r in g.rules]
+    assert list(articles) == [r.id.lower() for r in rules]
+    for rule in rules:
+        parts = articles[rule.id.lower()]["parts"]
+        assert parts["rn"] == rule.id
+        assert parts["h3"] == rule.title
+        assert parts["rp"] == rule.principle
+        assert parts.get("rf") == rule.fires  # None when the file has no sentence
+
+
+def test_rules_without_a_fires_sentence_have_no_empty_paragraph(articles, html):
+    for rid in ("r8", "r13", "r14"):
+        assert "rf" not in articles[rid]["parts"], rid
+    assert '<p class="rf"></p>' not in html
+
+
+@pytest.mark.parametrize(
+    ("rid", "words"),
+    [
+        ("r1", ["Critical"]), ("r2", ["Warning"]), ("r3", ["Warning", "Critical"]),
+        ("r5", ["Critical", "Warning", "Info"]), ("r8", ["Warning"]), ("r9", ["Critical"]),
+        ("r13", ["Critical"]), ("r14", ["Warning"]),
+    ],
+)  # fmt: skip
+def test_the_severity_line_is_one_chip_per_severity_in_the_files_order(articles, rid, words):
+    chips = articles[rid]["chips"]
+    assert [t for _, t in chips[: len(words)]] == words
+    assert chips[0][0].startswith("chip c-")
+
+
+def test_on_bikeshop_has_the_examples_chip_and_where_for_tool_list_rules(articles, example):
+    for rid, result in example.results.items():
+        a = articles[rid.lower()]
+        assert a["parts"]["dt"].endswith("On bikeshop")
+        chip_cls, chip_word = a["chips"][-1]
+        assert chip_word == result.severity.capitalize()
+        assert ["/example", result.where] in a["links"], rid
+        assert "Checked from" not in "".join(a["parts"].values())
+    assert example.results["R1"].where == "The whole surface"
+
+
+def test_session_and_playbook_rules_say_checked_from_and_link_nowhere(articles):
+    for rid in SESSION_RULES | {"R13"}:
+        a = articles[rid.lower()]
+        text = "".join(a["parts"].values())
+        assert "Checked from" in text and "On bikeshop" not in text, rid
+        assert a["links"] == [], rid
+        assert a["dds"][-1] == ("Your playbooks" if rid == "R13" else "A recorded session")
+
+
+def test_the_five_session_rules_have_no_result_chip(articles):
+    for rid in SESSION_RULES | {"R13"}:
+        severities = [t for _, t in articles[rid.lower()]["chips"]]
+        assert "Clean" not in severities
+
+
+def test_a_rule_is_never_hidden(html):
+    assert "<details" not in html and " hidden" not in html
+    assert not re.search(r"display:\s*none", html)
+
+
+def test_text_from_the_file_is_escaped(content_dir):
+    path = content_dir / "rules.md"
+    text = path.read_text()
+    for old, new in (
+        ("# Fourteen design rules for MCP servers", "# T <i>"),
+        ("Each rule says how", "Lead <b>x</b>. Each rule says how"),
+        ("## The surface", "## G <u>"),
+        ("Tools are tasks, not endpoints.**", "A <script>.**"),
+        ("Agents reason in tasks, not resources.", "Principle <img src=x>."),
+        ("Fires when more than half", "Fires <svg onload=x> when more than half"),
+    ):
+        assert old in text
+        text = text.replace(old, new, 1)
+    path.write_text(text)
+    html = make_client(content_dir).get("/rules").text
+    for raw in ("<i>", "<b>", "<u>", "<script>", "<img", "<svg onload"):
+        assert raw not in html, raw
+    assert "A &lt;script&gt;" in html and "Fires &lt;svg onload=x&gt; when" in html
+
+
+def test_a_rule_the_linter_runs_that_the_page_lacks_stops_startup(content_dir, data_dir):
+    from vetlayer.rules import RULES
+
+    path = content_dir / "rules.md"
+    text = path.read_text()
+    assert "R11" in {r.id for r in RULES}
+    path.write_text(text[: text.index("**R11.")])  # the page ends at R10
+    with pytest.raises(RulesError, match="R11.*missing"):
+        create_app(Settings(content_dir=content_dir, data_dir=data_dir))
+
+
+def test_a_tool_list_rule_the_linter_does_not_run_stops_startup(content_dir, data_dir):
+    path = content_dir / "rules.md"
+    text = path.read_text()
+    marker = "- Checked from: a recorded session"
+    path.write_text(text.replace(marker, "- Checked from: a tool list", 1))  # R8 is not run
+    with pytest.raises(RulesError, match="R8"):
+        create_app(Settings(content_dir=content_dir, data_dir=data_dir))
+
+
+def test_the_app_starts_with_a_content_folder_holding_only_rules_md(tmp_path):
+    import shutil
+
+    from tests.conftest import REAL_CONTENT
+
+    only = tmp_path / "only"
+    only.mkdir()
+    shutil.copy(REAL_CONTENT / "rules.md", only / "rules.md")
+    client = TestClient(create_app(Settings(content_dir=only, data_dir=tmp_path / "d")))
+    assert client.get("/rules").status_code == 200
+
+
+def test_rules_is_marked_current_in_the_header(client):
+    marked = [a[2].strip() for a in links(client.get("/rules").text) if a[1].get("aria-current")]
+    assert marked == ["Rules"]
+
+
+def test_the_page_uses_the_layout_and_no_inline_style(html):
+    assert '<link rel="stylesheet" href="/static/site.css">' in html
+    assert "style=" not in html
+
+
+def test_the_fourteen_articles_of_the_rules_mockup_match_rules_md():
+    """The mockup is the spec: its text, severities and 'Checked from' equal the file's."""
+    from tests.conftest import REAL_CONTENT
+    from tests.test_design import ROOT
+    from vetlayer_site.content import load_rules
+
+    parser = Rules()
+    parser.feed((ROOT / "design" / "mockups" / "rules.html").read_text())
+    mock = parser.articles
+    rules = [r for g in load_rules((REAL_CONTENT / "rules.md").read_text()).groups for r in g.rules]
+    assert len(mock) == 14 and list(mock) == [r.id.lower() for r in rules]
+    for rule in rules:
+        a = mock[rule.id.lower()]
+        assert a["parts"]["rn"] == rule.id
+        assert a["parts"]["h3"] == rule.title
+        assert a["parts"]["rp"] == rule.principle
+        assert a["parts"].get("rf") == rule.fires, rule.id
+        assert [t.lower() for _, t in a["chips"][: len(rule.severities)]] == list(rule.severities)
+        if rule.checked_from == "a tool list":
+            assert a["parts"]["dt"].endswith("On bikeshop"), rule.id
+        else:
+            assert a["parts"]["dt"].endswith("Checked from"), rule.id
+            expect = "Your playbooks" if rule.checked_from == "your playbooks" else "A recorded session"
+            assert a["dds"][-1] == expect, rule.id

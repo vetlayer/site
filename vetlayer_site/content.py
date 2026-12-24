@@ -1,15 +1,15 @@
-"""Markdown rendering, the rules page anchors and posts."""
+"""Markdown rendering, the rules page text and posts."""
 
 import datetime
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from markdown_it import MarkdownIt
 
 SLUG = re.compile(r"[a-z0-9-]+")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
-RULE_LABEL = re.compile(r"R(\d+)\.")
 FRONT_MATTER_KEYS = ("title", "date")
 
 
@@ -26,24 +26,176 @@ def render_markdown(text: str) -> str:
     return _markdown().render(text)
 
 
-def render_rules(text: str) -> str:
-    """Render the rules page. A top-level paragraph that starts with bold `R<digits>.`
-    gets the id `r<digits>`, so `/rules#r9` resolves."""
-    md = _markdown()
-    tokens = md.parse(text)
-    for i, token in enumerate(tokens):
-        if token.type != "paragraph_open" or token.level != 0:
+SEVERITIES = ("critical", "warning", "info")
+CHECKED_FROM = ("a tool list", "a recorded session", "your playbooks")
+RULE_KEYS = {"When it fires": "fires", "Severity": "severities", "Checked from": "checked_from"}
+RULE_LINE = re.compile(r"\*\*R(\d+)\. (.*?)\.\*\*(?: (.+))?")
+BULLET = re.compile(r"- ([^:]+):(?: (.*))?")
+
+
+class RulesError(ValueError):
+    """A rules file that cannot be loaded. The message names the line or the rule."""
+
+
+@dataclass(frozen=True)
+class RuleText:
+    id: str
+    title: str
+    principle: str
+    fires: str | None
+    severities: tuple[str, ...]
+    checked_from: str
+
+
+@dataclass(frozen=True)
+class Group:
+    name: str
+    rules: tuple[RuleText, ...]
+
+    @property
+    def span(self) -> str:
+        """ "R1 to R4", "R13 and R14" (two rules), or the one id."""
+        first, last = self.rules[0].id, self.rules[-1].id
+        if len(self.rules) == 1:
+            return first
+        return f"{first} and {last}" if len(self.rules) == 2 else f"{first} to {last}"
+
+
+@dataclass(frozen=True)
+class RulesPage:
+    title: str
+    lead: str
+    groups: tuple[Group, ...]
+
+
+def _finish_rule(draft: dict[str, Any]) -> RuleText:
+    rid = draft["id"]
+    for key, label in (("severities", "Severity"), ("checked_from", "Checked from")):
+        if key not in draft:
+            raise RulesError(f"{rid}: missing '{label}' (rule starts at line {draft['line']})")
+    if not draft["title"].strip():
+        raise RulesError(f"{rid}: the title is empty (line {draft['line']})")
+    if not draft["principle"]:
+        raise RulesError(f"{rid}: no principle sentence after the title (line {draft['line']})")
+    if draft.get("checked_from") == "a tool list" and "fires" not in draft:
+        raise RulesError(
+            f"{rid}: checked from a tool list, so it needs a 'When it fires' line "
+            f"(rule starts at line {draft['line']})"
+        )
+    return RuleText(
+        id=rid,
+        title=draft["title"],
+        principle=draft["principle"],
+        fires=draft.get("fires"),
+        severities=draft["severities"],
+        checked_from=draft["checked_from"],
+    )
+
+
+def load_rules(text: str) -> RulesPage:
+    """Read the rules page: `# title`, one lead line, then `## group`s of rules.
+
+    A rule is `**R<n>. Title.** Principle.` and up to three `- Key: value` lines (When it
+    fires, Severity, Checked from). Everything else is an error. Plain text only: the page
+    escapes every field.
+    """
+    title: str | None = None
+    lead: str | None = None
+    groups: list[tuple[str, list[RuleText]]] = []
+    draft: dict[str, Any] | None = None
+    seen: set[str] = set()
+    last = 0
+
+    def close() -> None:
+        nonlocal draft
+        if draft is not None:
+            groups[-1][1].append(_finish_rule(draft))
+            draft = None
+
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
             continue
-        # The parser may emit an empty text token before the first emphasis; ignore those.
-        children = [c for c in tokens[i + 1].children or [] if c.type != "text" or c.content]
-        if len(children) < 3 or children[0].type != "strong_open":
-            continue
-        if children[1].type != "text" or children[2].type != "strong_close":
-            continue
-        match = RULE_LABEL.match(children[1].content)
-        if match:
-            token.attrSet("id", f"r{match.group(1)}")
-    return md.renderer.render(tokens, md.options, {})
+        if line.startswith("# "):
+            if title is not None or number != 1:
+                raise RulesError(f"line {number}: the one '# ' title must be the first line")
+            title = line[2:].strip()
+        elif title is None:
+            raise RulesError(f"line {number}: the file must start with a '# ' title (line 1)")
+        elif line.startswith("## "):
+            close()
+            if lead is None:
+                raise RulesError(f"line {number}: the lead sentence is missing before the groups")
+            name = line[3:].strip()
+            if name == "":
+                raise RulesError(f"line {number}: a group needs a name")
+            if any(name == other for other, _ in groups):
+                raise RulesError(f"line {number}: group {name!r} appears twice")
+            groups.append((name, []))
+        elif line.startswith("**"):
+            close()
+            match = RULE_LINE.fullmatch(line)
+            if match is None:
+                raise RulesError(f"line {number}: not a rule line: {line[:40]!r}")
+            rid = f"R{int(match.group(1))}"
+            if match.group(1) != str(int(match.group(1))):
+                raise RulesError(f"line {number}: R{match.group(1)} must be written {rid}")
+            if not groups:
+                raise RulesError(f"line {number}: {rid} is outside a group")
+            if rid in seen:
+                raise RulesError(f"line {number}: duplicate rule {rid}")
+            if int(match.group(1)) != last + 1:
+                raise RulesError(f"line {number}: {rid} is out of order, expected R{last + 1}")
+            seen.add(rid)
+            last += 1
+            draft = {
+                "id": rid,
+                "title": match.group(2),
+                "principle": match.group(3) or "",
+                "line": number,
+            }
+        elif line.startswith("- "):
+            match = BULLET.fullmatch(line)
+            if draft is None or match is None:
+                raise RulesError(f"line {number}: a '- Key: value' line must follow a rule")
+            key, value = match.group(1), (match.group(2) or "").strip()
+            if key not in RULE_KEYS:
+                raise RulesError(f"line {number}: {draft['id']}: unknown key {key!r}")
+            field = RULE_KEYS[key]
+            if field in draft:
+                raise RulesError(f"line {number}: {draft['id']}: {key!r} appears twice")
+            if value == "":
+                raise RulesError(f"line {number}: {draft['id']}: {key!r} is empty")
+            if field == "severities":
+                levels = tuple(s.strip() for s in value.split(","))
+                for index, level in enumerate(levels):
+                    if level not in SEVERITIES:
+                        raise RulesError(
+                            f"line {number}: {draft['id']}: unknown severity {level!r}"
+                        )
+                    if level in levels[:index]:
+                        raise RulesError(
+                            f"line {number}: {draft['id']}: severity {level!r} appears twice"
+                        )
+                draft[field] = levels
+            elif field == "checked_from" and value not in CHECKED_FROM:
+                raise RulesError(f"line {number}: {draft['id']}: unknown 'Checked from' {value!r}")
+            else:
+                draft[field] = value
+        elif lead is None and not groups:
+            lead = line.strip()
+        else:
+            raise RulesError(f"line {number}: unexpected text: {line[:40]!r}")
+    close()
+    if title is None:
+        raise RulesError("line 1: the file must start with a '# ' title")
+    if lead is None:
+        raise RulesError("the lead sentence is missing after the title")
+    if not groups:
+        raise RulesError("the file has no groups: add a '## ' group of rules")
+    for name, rules in groups:
+        if not rules:
+            raise RulesError(f"group {name!r} has no rules")
+    return RulesPage(title, lead, tuple(Group(n, tuple(r)) for n, r in groups))
 
 
 @dataclass(frozen=True)

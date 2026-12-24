@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from vetlayer.rules import RULES, doc_url
 
-from tests.conftest import write_post
+from tests.conftest import SITE_SCRIPT, without_site_script, write_post
 from tests.test_app import assert_security_headers
 from vetlayer_site.app import create_app
 from vetlayer_site.content import PostError
@@ -53,8 +53,9 @@ def all_pages(content_dir):
 def test_every_page_is_clean(content_dir):
     responses = all_pages(content_dir)
     for path, r in responses.items():
-        assert "<script" not in r.text.lower(), path
-        page = parse(r.text)
+        assert r.text.count(SITE_SCRIPT) == 1, path
+        assert "<script" not in without_site_script(r.text).lower(), path
+        page = parse(without_site_script(r.text))
         for tag, attrs in page.tags:
             assert tag not in {"script", "iframe", "object", "embed", "img", "video", "audio"}, path
             for name, value in attrs.items():
@@ -77,12 +78,12 @@ def test_home_page(client):
     assert "https://github.com/vetlayer/vetlayer" in hrefs
     assert "/rules" in hrefs
     assert "never stored" in r.text
-    assert "<h1>Vetlayer vets the MCP server your customers' AI agents use.</h1>" in r.text
+    assert "<title>Vetlayer: lint an MCP server</title>" in r.text
+    assert '<h1 class="h1">Agents can’t ask what you meant.</h1>' in r.text
     assert (
-        "Vetlayer is an open-source linter for the MCP server your customers' AI agents use: "
-        "it grades the server's tool definitions against a published set of design rules. "
-        "Installed, it runs entirely on your machine; the form below runs the same check from "
-        "this site." in r.text
+        "An agent picks a tool from its name, its description and its parameters, and nothing "
+        "else. Vetlayer checks that list against fourteen published design rules and shows you "
+        "where an agent will have to guess." in r.text
     )
 
 
@@ -103,21 +104,24 @@ def test_home_form_fields(client):
 
 def test_home_labels_every_field(client):
     page = parse(client.get("/").text)
-    labelled = {a["for"] for t, a in page.tags if t == "label"}
-    field_ids = {a["id"] for t, a in page.tags if t in {"input", "select"} and "id" in a}
-    assert field_ids == labelled and len(field_ids) == 3
+    labelled = {a["for"] for t, a in page.tags if t == "label" and "for" in a}
+    assert labelled == {"url"}
+    for t, a in page.tags:
+        if t in {"input", "select"} and a.get("name") in {"header_name", "header_value"}:
+            assert a.get("aria-label")
 
 
-def test_rules_anchors_r0_to_r14_exist_exactly_once(client):
+def test_rules_anchors_r1_to_r14_exist_exactly_once_and_r0_is_gone(client):
     page = parse(client.get("/rules").text)
-    for n in range(15):
+    for n in range(1, 15):
         assert page.ids.count(f"r{n}") == 1, f"r{n}"
+    assert "r0" not in page.ids
 
 
-def test_rules_has_section_headings(client):
+def test_rules_has_the_four_group_headings(client):
     text = client.get("/rules").text
-    for heading in ["Granularity", "Descriptions and parameters", "Writes and safety"]:
-        assert f"<h2>{heading}</h2>" in text
+    for heading in ["The surface", "Each tool", "Writes and safety", "Workflows and results"]:
+        assert f'<h2 class="h2">{heading}</h2>' in text
 
 
 def test_every_registered_rule_doc_url_points_at_an_existing_anchor(client):
@@ -129,12 +133,13 @@ def test_every_registered_rule_doc_url_points_at_an_existing_anchor(client):
         assert anchor in ids, rule.id
 
 
-def test_rules_source_has_every_rule_paragraph():
+def test_rules_source_has_every_rule_paragraph_and_no_r0():
     from tests.conftest import REAL_CONTENT
 
     text = (REAL_CONTENT / "rules.md").read_text().lower()
-    for n in range(15):
-        assert f"**r{n}. " in text
+    for n in range(1, 15):
+        assert text.count(f"**r{n}. ") == 1
+    assert "**r0." not in text
 
 
 def test_posts_empty(client):
@@ -160,9 +165,9 @@ def test_post_page_renders_markdown_and_escapes_html(content_dir):
     )
     r = make_client(content_dir).get("/posts/hello")
     assert r.status_code == 200
-    assert "<h1>A &lt;i&gt;title&lt;/i&gt;</h1>" in r.text
+    assert '<h1 class="h1 sm">A &lt;i&gt;title&lt;/i&gt;</h1>' in r.text
     assert "<h1>Head</h1>" in r.text
-    assert "<script" not in r.text
+    assert "<script" not in without_site_script(r.text)
     assert "&lt;script&gt;" in r.text
     assert "2026-01-02" in r.text
     assert_security_headers(r)
@@ -213,15 +218,8 @@ def test_missing_rules_file_fails_at_startup(tmp_path):
         create_app(Settings(content_dir=tmp_path, data_dir=tmp_path / "data"))
 
 
-BADGE_FORM_NOTE = "Badges are enabled per host, on request. This check does not change any badge."
-
-
-def test_home_form_says_badges_are_per_host_on_request_before_the_button(client):
+def test_home_form_has_no_badge_sentence(client):
+    # The badge sentence is on the report page (tests/test_lint_routes.py), not on the form.
     html = client.get("/").text
-    assert html.count(f"<p>{BADGE_FORM_NOTE}</p>") == 1
-    assert (
-        html.index("<form")
-        < html.index(BADGE_FORM_NOTE)
-        < html.index('<button type="submit">Lint this server')
-    )
+    assert "Badges are enabled" not in html
     assert "public badge" not in html and "shown on this host" not in html
