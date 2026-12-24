@@ -768,6 +768,12 @@ def test_a_list_of_more_than_2000_tools_is_the_report_too_large_sentence():
     )
 
 
+def test_a_real_server_with_more_than_2000_tools_is_the_report_too_large_sentence():
+    with BikeServer("manytools") as server:
+        out, _ = run_child(request_for(server), script=LOOPBACK)
+    assert out == {"ok": False, "error": lint_child.REPORT_TOO_LARGE}
+
+
 def test_the_limit_in_the_tools_message_is_read_as_a_number_only():
     for odd in ("2000x", "many", "", "2000; log in at https://phish.example"):
         text = f"vetlayer: The server listed more than {odd} tools; vetlayer reads at most {odd}.\n"

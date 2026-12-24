@@ -85,7 +85,7 @@ def test_a_bad_child_is_a_502_with_a_fixed_sentence(mode, status):
 def test_output_past_the_cap_is_502_and_reading_stops(tmp_path):
     started = time.monotonic()
     err = refused("huge", 502, max_output=1000, timeout_s=20)
-    assert err.sentence == runner.TOO_MUCH
+    assert err.sentence == runner.REPORT_TOO_LARGE
     assert time.monotonic() - started < 10  # it did not wait for the child's 30 s sleep
 
 
@@ -93,7 +93,7 @@ def test_endless_output_is_502_and_the_child_is_killed_and_reaped(tmp_path):
     pidfile = tmp_path / "pids"
     with pytest.raises(RunError) as exc:
         run(run_lint(TARGET, None, command=fake("endless", pidfile), max_output=100_000))
-    assert (exc.value.status, exc.value.sentence) == (502, runner.TOO_MUCH)
+    assert (exc.value.status, exc.value.sentence) == (502, runner.REPORT_TOO_LARGE)
     assert wait_gone(pids_of(pidfile))
 
 

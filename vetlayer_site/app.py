@@ -29,10 +29,17 @@ from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
 from vetlayer_site.limiter import SlidingWindowLimiter, client_key
-from vetlayer_site.runner import BUSY, DEFAULT_COMMAND, RunError, RunSlots, run_lint
+from vetlayer_site.runner import (
+    BUSY,
+    DEFAULT_COMMAND,
+    REPORT_TOO_LARGE,
+    RunError,
+    RunSlots,
+    run_lint,
+)
 from vetlayer_site.security import SECURITY_HEADERS, SecurityHeadersMiddleware
 from vetlayer_site.settings import Settings
-from vetlayer_site.storage import ReportTooLarge, Storage, valid_email
+from vetlayer_site.storage import TTL_SECONDS, ReportTooLarge, Storage, valid_email
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -58,7 +65,8 @@ RATE_LIMITED = "You can check one server a minute. Wait {seconds} seconds and tr
 UPDATES_LIMITED = "Please wait {seconds} seconds before sending another address."
 EMAIL_BAD = "Enter an email address such as name@example.com."
 UNEXPECTED = "The server hit an error. Nothing you entered was kept."
-TOO_LARGE_TO_KEEP = "The report is too large to keep, so it was not saved."
+# The rendered page, in UTF-8 bytes, may not pass this; checked before anything is stored.
+MAX_PAGE_BYTES = 2 * 1024 * 1024
 
 
 URL_SENTENCE = "Enter an address that starts with https:// and names a host."
@@ -72,6 +80,8 @@ URL_SENTENCES = {
 # The command the landing page shows. The package is not on PyPI yet, so it is installed from
 # its repository; once it is, this becomes "uvx vetlayer lint".
 LOCAL_COMMAND = "uvx --from git+https://github.com/vetlayer/vetlayer vetlayer lint"
+# What the "too large" page adds to it: a made-up address, never the visitor's.
+LOCAL_COMMAND_TARGET = "--url https://mcp.example.com/mcp"
 
 # The site's own wording for a server that answered 401 or 403 (see lint_child). Strict on
 # purpose: RunError carries no status of the server, so the sentence is all there is to read.
@@ -306,11 +316,31 @@ def create_app(
         )
         return HTMLResponse(html, status_code=status, headers=headers)
 
-    def could_not_lint(host: str, sentence: str, status: int, **state: object) -> HTMLResponse:
+    def could_not_lint(
+        host: str, sentence: str, status: int, *, too_large: bool = False, **state: object
+    ) -> HTMLResponse:
         html = env.get_template("could_not_lint.html").render(
-            host=host, sentence=sentence, form=FormState.build(**state)
+            host=host,
+            sentence=sentence,
+            too_large=too_large,
+            command=f"{LOCAL_COMMAND} {LOCAL_COMMAND_TARGET}",
+            form=FormState.build(**state),
         )
         return HTMLResponse(html, status_code=status)
+
+    def no_report(host: str, headers: dict[str, str] | None = None, **state: object):
+        """The one answer for a report this page cannot show: nothing stored, 502."""
+        response = could_not_lint(host, REPORT_TOO_LARGE, 502, too_large=True, **state)
+        response.headers.update(headers or {})
+        return response
+
+    def render_page(report: Report, report_id: str, created: int) -> bytes | None:
+        """The report page as UTF-8 bytes, or None when it passes MAX_PAGE_BYTES. CPU work: it
+        runs in a worker thread, never on the event loop."""
+        expires = datetime.fromtimestamp(created + TTL_SECONDS, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        footer = env.get_template("report_footer.html").render(expires=expires, report_id=report_id)
+        page = wrap_report(to_html(report), footer).encode("utf-8")
+        return None if len(page) > MAX_PAGE_BYTES else page
 
     def report_gone() -> HTMLResponse:
         html = env.get_template("report_gone.html").render(form=FormState())
@@ -441,6 +471,8 @@ def create_app(
             except RunError as err:
                 host = shown_only_if_clean(target.host, secret) or "that server"
                 sentence = shown_only_if_clean(err.sentence, secret) or lint_child.COULD_NOT_RUN
+                if sentence == REPORT_TOO_LARGE:
+                    return no_report(host, url=kept, header_name=name)
                 return could_not_lint(
                     host,
                     sentence,
@@ -451,12 +483,20 @@ def create_app(
                 )
         finally:
             app.state.slots.release()
+        host = shown_only_if_clean(target.host, secret) or "that server"
+        # The page is built (and its size checked) before anything is stored; the id and the
+        # time are placeholders of the real length, so the size is the page's to within bytes.
+        now = int(wall_clock())
+        placeholder = "A" * 22
+        page = await asyncio.to_thread(render_page, report, placeholder, now)
+        if page is None:
+            return no_report(host, url=kept, header_name=name)
         try:
             report_id = await db(
                 storage.put, target.host, report.summary.critical, report.model_dump_json()
             )
         except ReportTooLarge:
-            return error_page(502, text=TOO_LARGE_TO_KEEP)
+            return no_report(host, url=kept, header_name=name)
         return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
 
     @app.get("/example")
@@ -477,13 +517,11 @@ def create_app(
         if report is None:  # stored by an older pin and no longer valid: gone, not an error
             await db(storage.delete, stored.id)
             raise HTTPException(status_code=404)
-        expires = datetime.fromtimestamp(stored.expires, UTC).strftime("%Y-%m-%d %H:%M UTC")
-        footer = env.get_template("report_footer.html").render(expires=expires, report_id=stored.id)
-        html = wrap_report(to_html(report), footer)
-        return HTMLResponse(
-            html,
-            headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"},
-        )
+        page = await asyncio.to_thread(render_page, report, stored.id, stored.created)
+        headers = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"}
+        if page is None:  # stored under an older limit: kept, but not shown
+            return no_report(stored.host, headers)
+        return HTMLResponse(page, headers=headers)
 
     @app.api_route("/badge/{name}", methods=["GET", "HEAD"])
     async def badge(name: str) -> Response:

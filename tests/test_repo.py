@@ -145,3 +145,16 @@ def test_readme_says_the_output_limit_usually_comes_before_the_report_cap():
     assert f"capped at {MAX_REPORT_BYTES // 1024} KiB compressed" in readme
     assert MAX_OUTPUT == 1024 * 1024
     assert "the 1 MiB limit on a check's output (above) is usually reached first" in readme
+
+
+def test_readme_describes_the_four_caps_and_the_one_sentence_for_them():
+    from vetlayer_site.app import MAX_PAGE_BYTES
+    from vetlayer_site.lint_child import REPORT_TOO_LARGE, TOO_LARGE_ANSWER
+
+    readme = (ROOT / "README.md").read_text()
+    assert MAX_PAGE_BYTES == 2 * 1024 * 1024
+    assert "`MAX_PAGE_BYTES` (2 MiB of UTF-8 bytes" in readme
+    assert f"\u201c{REPORT_TOO_LARGE}\u201d" in readme
+    assert f"\u201c{TOO_LARGE_ANSWER}\u201d" in readme
+    for needle in ("2000 tools", "No report for {host}", "502", "nothing is stored"):
+        assert needle in readme, needle

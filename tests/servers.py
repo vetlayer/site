@@ -34,7 +34,7 @@ class _Quiet(ThreadingHTTPServer):
 
 
 class BikeServer:
-    """`mode`: ok, hostile, echo, padparam, slow, endless, bomb, redirect, bigdesc."""
+    """`mode`: ok, hostile, echo, padparam, slow, endless, bomb, redirect, bigdesc, manytools."""
 
     def __init__(
         self,
@@ -99,6 +99,8 @@ class BikeServer:
                             "properties": {me.pad + key: {"type": "object"}},
                         }
                         tools = [dict(TOOLS[0], inputSchema=schema)]
+                    if me.mode == "manytools":  # one more than vetlayer reads
+                        tools = [dict(TOOLS[0], name=f"get_item_{i}") for i in range(2001)]
                     if me.mode == "bigdesc":
                         tools = [dict(TOOLS[0], description="x " * 400_000)]
                     self._json({"jsonrpc": "2.0", "id": mid, "result": {"tools": tools}})

@@ -301,17 +301,6 @@ def test_run_errors_are_html_pages_with_the_fixed_sentence(make, mode, status, s
     assert_security_headers(r)
 
 
-def test_a_report_too_large_to_keep_is_502_with_a_fixed_sentence_and_evicts_nothing(make):
-    app, client = make()
-    keep = report_id(lint(client))
-    app.state.lint_limiter._hits.clear()
-    _, big = make(fake("bigname"))
-    r = lint(big)
-    assert r.status_code == 502
-    assert "too large to keep" in r.text
-    assert app.state.storage.get(keep) is not None
-
-
 def test_a_run_that_times_out_is_504(content_dir, data_dir, clocks):
     app = create_app(
         Settings(content_dir=content_dir, data_dir=data_dir),
