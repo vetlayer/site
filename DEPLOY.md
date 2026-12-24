@@ -2,9 +2,81 @@
 
 For the maintainer only. Agent sessions never run any of this.
 
-Status of these instructions: the image was built and run with Docker on a laptop (non-root user, `/data` ownership, every page, restart keeping data). **Every `fly` command below is not tested**: nobody has run them against a Fly account. The flags used below were checked against Fly's documentation but not run. Read the output of each step before the next.
+Status of these instructions: first deployed on 2026-12-24 from `13cab67` to https://vetlayer-site.fly.dev. The `fly` commands in steps 1 to 5 and the checks in step 7 have been run and work as written (the forged header check gave 502, then 429). Not run yet: step 6 (domain), step 8 (badge), step 9 (update, roll back, email addresses) and "Stopping the site". The flags in those were checked against Fly's documentation but not run. Read the output of each step before the next.
 
 The site must run as exactly one machine: the rate limits are kept in the memory of one process, and the volume belongs to one machine.
+
+## Launch day
+
+These commands need the laptop. The steps are in [step 6](#6-domain-and-certificate); this is the short form.
+
+```
+fly certs add vetlayer.dev
+```
+
+It prints the A and AAAA records. Create both at the apex (`vetlayer.dev`, no `www`) with the values it prints. At Cloudflare, set them to "DNS only" (grey cloud).
+
+```
+fly certs check vetlayer.dev
+```
+
+Run it until it says the certificate is issued.
+
+`www.vetlayer.dev` is not set up. It has no record and no certificate.
+
+## Stopping the site
+
+Needs the laptop. Stopping from the dashboard is not documented: Fly's documentation describes no button for it (read on 2026-12-24, only part of its index). So plan on the laptop. Not run yet.
+
+To stop:
+
+```
+fly scale count 0 -a vetlayer-site
+```
+
+It shows a plan and asks y/N. It destroys the machine. It keeps the volume (reports and email addresses). The app, its address and its certificate setup are not touched. The volume is still billed.
+
+To come back, from the repository:
+
+```
+fly deploy --ha=false
+```
+
+Use that, not `fly scale count 1`. Fly's documentation says scaling up clones an existing machine, and there is none. Then check:
+
+```
+fly volumes list
+```
+
+Expect ONE volume named `data`, attached. Which volume the deploy takes is not documented, so check.
+
+Things that do not work as a pause:
+
+- `fly machine stop` does not keep it offline. `auto_start_machines` is not set in `fly.toml`, and its default is `true`, so a visit starts it again.
+- `fly apps destroy vetlayer-site` deletes the volume too and cannot be undone.
+
+## After a deploy
+
+One tap each. Everything here works on a phone except the forged header check in [step 7](#7-checks-after-the-deploy).
+
+These use `vetlayer.dev`. Until [step 6](#6-domain-and-certificate) is done, use `vetlayer-site.fly.dev` in its place. Step 7 does the same.
+
+- https://vetlayer.dev/healthz
+  200. The word `ok`.
+- https://vetlayer.dev/
+  200. The headline `Agents can’t ask what you meant` and the form.
+- https://vetlayer.dev/rules#r9
+  200. `Fourteen design rules`, scrolled to rule 9.
+- https://vetlayer.dev/example
+  200. The report for the bike shop, `bikeshop`.
+- https://vetlayer.dev/static/site.css
+  200. Style rules, starting with `@font-face`.
+- https://vetlayer.dev/static/preview.png
+  200. The link-preview picture.
+- https://vetlayer.dev/robots.txt
+  200. `Disallow: /lint/`
+- https://vetlayer.dev/lint/bbbbbbbbbbbbbbbbbbbbbb
+  404. The page `This report is gone`.
 
 ## 1. Install flyctl and log in
 
@@ -21,7 +93,29 @@ Expect: a browser window opens; the terminal ends with "successfully logged in".
 fly launch --copy-config --no-deploy --ha=false --name vetlayer-site --region sjc
 ```
 
-Expect: Fly reads `fly.toml` and creates the app `vetlayer-site`; nothing is deployed. If it says the name is taken, change `app` in `fly.toml` and run the command again with the new name. If it offers to change settings or to create a database, answer no. Afterwards run `git diff fly.toml`: `fly launch` may rewrite the file. Undo any change you did not mean (`git checkout fly.toml`); the one machine, the volume, the health check and `auto_stop_machines = "off"` must stay as they were.
+Expect: Fly reads `fly.toml` and creates the app `vetlayer-site`; nothing is deployed. If it says the name is taken, change `app` in `fly.toml` and run the command again with the new name. If it offers to change settings or to create a database, answer no. Then clean up after `fly launch`. It did three things last time.
+
+1. It rewrote `fly.toml`: the comments were gone, the values were the same. Put the file back:
+
+```
+git checkout fly.toml
+```
+
+The one machine, the volume, the health check and `auto_stop_machines = "off"` must stay as they were. `git diff fly.toml` shows what changed.
+
+2. It made `.github/workflows/fly-deploy.yml` and a deploy token for it. A deploy is your own act, and that workflow would deploy from GitHub. Delete the file and revoke the token:
+
+```
+rm .github/workflows/fly-deploy.yml
+fly tokens list -a vetlayer-site
+fly tokens revoke <id>
+```
+
+Use the id from the list. Expect: `git status` is clean, and the list shows the token as revoked.
+
+3. Also check whether GitHub has a repository secret `FLY_API_TOKEN`. Nobody has said it exists. If it does, delete it (Settings, Secrets and variables, Actions).
+
+Fly documents `fly launch --no-github-workflow` ("Skip automatically provisioning a GitHub fly deploy workflow"). It was not tried, and it is not in the command above.
 
 ## 3. Create the volume
 
@@ -70,7 +164,7 @@ If the DNS is at Cloudflare, set both records to "DNS only" (the grey cloud, not
 
 ## 7. Checks after the deploy
 
-Run these against the live site.
+Run these against the live site (which address: see [After a deploy](#after-a-deploy)).
 
 1. Health: `curl -i https://vetlayer.dev/healthz` answers `200`.
 2. A rule anchor: `curl -s https://vetlayer.dev/rules | grep -c 'id="r9"'` prints `1`; open https://vetlayer.dev/rules#r9 in a browser and it scrolls to rule 9.
@@ -84,7 +178,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Fly-Client-IP: 203.0.113.11' --data
 
 Expect: the first prints some answer (`303` for a successful lint, or 400/502 if example.com is not an MCP server); the second prints `429`. That shows Fly replaced the made-up header with your real address, so both requests were counted as one visitor.
 
-If the second does NOT print `429`, a visitor can choose their own address, and every limit can be bypassed. Take the site down at once with `fly scale count 0`, and open an issue. Fly's documentation does not say whether it replaces a `Fly-Client-IP` header that the client sends; that is why this check exists. (If the first request is itself `429`, you linted less than a minute ago: wait and repeat.)
+If the second does NOT print `429`, a visitor can choose their own address, and every limit can be bypassed. Take the site down at once (see [Stopping the site](#stopping-the-site)), and open an issue. Fly's documentation does not say whether it replaces a `Fly-Client-IP` header that the client sends; that is why this check exists. (If the first request is itself `429`, you linted less than a minute ago: wait and repeat.)
 
 ## 8. Enable a badge for a host
 

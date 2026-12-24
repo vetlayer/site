@@ -240,3 +240,175 @@ def test_the_disk_is_three_times_the_store_cap():
 
 def test_deploy_md_says_the_disk_must_be_three_times_the_cap():
     assert DISK_SENTENCE in _read("DEPLOY.md")
+
+
+# ---------------------------------------------------------------- the notes from the first deploy
+
+
+def _section(title: str) -> str:
+    """The text of the `## title` section of DEPLOY.md, up to the next `## ` heading."""
+    guide = _read("DEPLOY.md")
+    start = guide.index(f"\n## {title}") + 1
+    end = guide.find("\n## ", start + 1)
+    return guide[start : end if end != -1 else len(guide)]
+
+
+def _step(number: int) -> str:
+    guide = _read("DEPLOY.md")
+    start = re.search(rf"^## {number}\. ", guide, re.MULTILINE).start()
+    end = guide.find("\n## ", start + 1)
+    return guide[start : end if end != -1 else len(guide)]
+
+
+def test_the_status_paragraph_says_what_was_run_and_what_was_not():
+    guide = _read("DEPLOY.md")
+    status = guide[guide.index("Status of these instructions") : guide.index("\n## ")]
+    assert "2026-12-24" in status and "13cab67" in status
+    assert "https://vetlayer-site.fly.dev" in status
+    assert "502" in status and "429" in status
+    assert "steps 1 to 5" in status and "step 7" in status
+    # not run yet, by name
+    for part in ("step 6", "step 8", "step 9", "Stopping the site"):
+        assert part in status, part
+    assert "Not run yet" in status
+    assert "Every `fly` command below is not tested" not in guide
+    # the docker-only claim and the "checked against the documentation" claim stay true
+    assert "checked against Fly's documentation" in status and "not run" in status
+
+
+def test_step_2_says_launch_rewrites_fly_toml_and_adds_a_workflow_and_a_token():
+    step = _step(2)
+    assert "git checkout fly.toml" in step and "comments" in step
+    assert "rm .github/workflows/fly-deploy.yml" in step
+    assert "fly tokens list -a vetlayer-site" in step
+    assert "fly tokens revoke <id>" in step
+    assert step.index("rm .github/workflows") < step.index("fly tokens list")
+    assert step.index("fly tokens list") < step.index("fly tokens revoke")
+    assert "git status" in step and "revoked" in step
+    assert "FLY_API_TOKEN" in step and "check whether" in step
+    assert "Settings, Secrets and variables, Actions" in step
+    # the option exists but was not tried: it is not in the command that was run
+    assert "--no-github-workflow" in step and "not tried" in step
+    command = "fly launch --copy-config --no-deploy --ha=false --name vetlayer-site --region sjc"
+    assert command + "\n" in step  # the tested command, exactly
+    assert "--no-github-workflow\n" not in step
+
+
+def test_the_stop_command_names_the_app_everywhere():
+    guide = _read("DEPLOY.md")
+    assert "fly scale count 0 -a vetlayer-site" in _section("Stopping the site")
+    for match in re.finditer(r"fly scale count 0(?! -a vetlayer-site)", guide):
+        raise AssertionError(f"fly scale count 0 without the app name at {match.start()}")
+
+
+def test_stopping_the_site_says_how_to_come_back_and_what_not_to_do():
+    text = _section("Stopping the site")
+    assert "```\nfly deploy --ha=false\n```" in text
+    assert "```\nfly volumes list\n```" in text
+    assert "one volume" in text.lower() and "`data`" in text
+    # the way back is not `fly scale count 1`: that only clones a machine, and there is none
+    assert "not `fly scale count 1`" in text
+    assert "```\nfly scale count 1" not in text
+    assert "clone" in text
+    assert "keeps the volume" in text and "billed" in text
+    # a stopped machine starts again on a visit; destroying the app destroys the volume
+    assert (
+        "fly machine stop" in text and "auto_start_machines" in text and "starts it again" in text
+    )
+    assert "fly apps destroy vetlayer-site" in text and "cannot be undone" in text
+    assert "not documented" in text  # the dashboard, and which volume the deploy takes
+    assert "fly apps suspend" not in text
+
+
+def test_fly_toml_leaves_auto_start_at_its_default_which_the_guide_relies_on():
+    assert "auto_start_machines" not in _fly()["http_service"]
+
+
+def test_step_7_links_to_the_stopping_section_instead_of_repeating_it():
+    step = _step(7)
+    assert "Take the site down at once with `fly scale count 0`" not in step
+    assert "Stopping the site" in step and "#stopping-the-site" in step
+
+
+def test_launch_day_names_the_domain_commands_and_says_www_is_not_set_up():
+    text = _section("Launch day")
+    for part in (
+        "fly certs add vetlayer.dev",
+        "fly certs check vetlayer.dev",
+        "A and AAAA",
+        "DNS only",
+        "#6-domain-and-certificate",
+        "laptop",
+    ):
+        assert part in text, part
+    assert "www" in text and "not set up" in text
+
+
+def test_the_sections_for_a_phone_come_before_step_1_and_after_the_status():
+    guide = _read("DEPLOY.md")
+    order = [
+        guide.index("Status of these instructions"),
+        guide.index("\n## Launch day"),
+        guide.index("\n## Stopping the site"),
+        guide.index("\n## After a deploy"),
+        guide.index("\n## 1. "),
+    ]
+    assert order == sorted(order)
+
+
+def test_no_ai_model_and_no_secret_in_deploy_md():
+    guide = _read("DEPLOY.md").lower()
+    for word in ("claude", "anthropic", "gpt", "openai", "gemini", "llama"):
+        assert word not in guide, word
+    assert not re.search(r"fo1_[a-z0-9_-]{10,}|fm2_[a-z0-9_-]{10,}", guide)
+
+
+# ---------------------------------------------------------------- "After a deploy" is what the site answers
+
+ADDRESS = re.compile(
+    r"^- (https://vetlayer\.dev(/[^\s#]*)(#\S+)?)\n  (\d{3})\. (.*)$", re.MULTILINE
+)
+
+
+@pytest.fixture
+def real_site(data_dir):
+    from fastapi.testclient import TestClient
+
+    from vetlayer_site.app import create_app
+
+    app = create_app(Settings(content_dir=ROOT / "content", data_dir=data_dir))
+    return TestClient(app, follow_redirects=False)
+
+
+def test_after_a_deploy_lists_the_addresses_and_the_site_answers_each_as_written(real_site):
+    import html
+
+    text = _section("After a deploy")
+    found = ADDRESS.findall(text)
+    paths = [path for _, path, _, _, _ in found]
+    for expected in (
+        "/healthz",
+        "/",
+        "/rules",
+        "/example",
+        "/static/site.css",
+        "/static/preview.png",
+        "/robots.txt",
+    ):
+        assert expected in paths, expected
+    assert any(p.startswith("/lint/") for p in paths)  # the "gone" page
+    for _, path, fragment, status, description in found:
+        response = real_site.get(path)
+        assert response.status_code == int(status), path
+        body = html.unescape(response.text) if "text" in response.headers["content-type"] else ""
+        for phrase in re.findall(r"`([^`]+)`", description):
+            assert phrase in body, (path, phrase)
+        if fragment:
+            assert f'id="{fragment[1:]}"' in body, fragment
+    assert any(fragment == "#r9" for _, _, fragment, _, _ in found)
+
+
+def test_after_a_deploy_says_what_works_on_a_phone_and_what_domain_to_use():
+    text = _section("After a deploy")
+    assert "phone" in text and "forged" in text
+    assert "vetlayer-site.fly.dev" in text and "step 6" in text
