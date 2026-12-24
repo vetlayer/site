@@ -233,13 +233,13 @@ def test_a_hostile_address_is_escaped_in_the_value_attribute(make):
     _, client = make()
     typed = 'https://x.example/"><b>'
     r = lint(client, url=typed.replace("https", "http"))  # refused: written back as typed
-    assert "<b>" not in r.text
+    assert '/"><b>' not in r.text and "&lt;b&gt;" in r.text
     assert 'value="http://x.example/&#34;&gt;&lt;b&gt;"' in r.text
     assert form_state(r.text)["url"]["value"] == typed.replace("https", "http")
     # and the same after a run that failed (target.url)
     _, client = make(fake("crash"))
     r = lint(client, url=typed)
-    assert "<b>" not in r.text and is_could_not_lint(r.text)
+    assert '/"><b>' not in r.text and is_could_not_lint(r.text)
     assert form_state(r.text)["url"]["value"].startswith("https://x.example/")
     assert 'value="https://x.example/&#34;&gt;&lt;b&gt;"' in r.text
 
@@ -754,12 +754,13 @@ def test_the_form_has_no_dead_controls_and_every_control_is_named(pages):
             else:
                 # the command builder: live through CSS, labelled by its wrapping label
                 assert in_label and a.get("type") in {"radio", "checkbox"}, (name, a)
-                assert a["class"] in {"s-url", "s-stdio", "s-file", "o-header", "o-warn",
-                                      "f-json", "f-md", "f-html", "f-text"} or "class" not in a  # fmt: skip
+                assert "class" not in a or a["class"] in {
+                    "s-url", "s-stdio", "s-file", "o-header", "o-warn", "f-json", "f-md", "f-html",
+                }  # fmt: skip
         for fid in page.label_for:
             assert fid in page.ids, (name, fid)
         for href in page.hrefs:
-            if href.startswith("#") and href != "#local":  # TEMP: the landing section arrives in C4
+            if href.startswith("#"):
                 assert href[1:] in page.ids, (name, href)
         assert len(page.ids) == len(re.findall(r'\sid="', r.text)), name  # no id twice
 

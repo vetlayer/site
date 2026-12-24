@@ -25,7 +25,7 @@ from vetlayer.render import Report, to_html
 from vetlayer_site import guards
 from vetlayer_site.badge import render_badge, render_not_enabled
 from vetlayer_site.content import RulesError, load_posts, load_rules
-from vetlayer_site.example import load_example
+from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
 from vetlayer_site.limiter import SlidingWindowLimiter, client_key
@@ -180,6 +180,7 @@ def create_app(
     wall_clock: Callable[[], float] = time.time,
     purge_interval_s: float = 3600.0,
     db_timeout_s: float = 2.0,
+    example_file: Path = EXAMPLE_FILE,
 ) -> FastAPI:
     # Some systems have no entry for woff2; StaticFiles reads the system table.
     mimetypes.add_type("font/woff2", ".woff2")
@@ -229,6 +230,7 @@ def create_app(
         lifespan=lifespan,
     )
     env = make_environment()
+    env.globals["number_word"] = number_word
     app.state.settings = settings
     app.state.env = env
     app.state.storage = storage
@@ -237,7 +239,7 @@ def create_app(
     app.state.lint_limiter = SlidingWindowLimiter(clock=clock)
     app.state.updates_limiter = SlidingWindowLimiter(UPDATES_WINDOWS, clock=clock)
 
-    example = load_example()
+    example = load_example(example_file)
     rules_page = load_rules((settings.content_dir / "rules.md").read_text(encoding="utf-8"))
     for group in rules_page.groups:
         for rule in group.rules:
