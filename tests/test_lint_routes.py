@@ -493,7 +493,7 @@ def test_page_has_the_site_header_expiry_note_and_updates_form_exactly_once(make
         == 1
     )
     assert html.count("<form") == 1 and html.count("</form>") == 1
-    assert html.index("<form") > html.index("</table>")
+    assert html.index("<form") > html.index("Where to start")  # the report comes first
     assert html.rindex("</form>") < html.index("</body>")
     page = parse(html)
     forms = [a for t, a in page.tags if t == "form"]
