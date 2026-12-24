@@ -385,6 +385,13 @@ def test_the_homepage_lead_has_the_measure_of_a_reports_lead():
     assert lead and big and big.group(1) == lead.group(1)
 
 
+def test_the_corner_cell_and_the_rules_page_group_names_keep_their_look():
+    """The tags changed for a reader of the markup (a td, an h2); the look must not."""
+    assert declared("", ".ways thead :is(th, td)", "border-bottom", "2px solid var(--ink)")
+    assert declared("", ".rulecols :is(h2, h3)", "font-size", "17px")
+    assert declared("", ".rulecols :is(h2, h3)", "border-bottom", "2px solid var(--ink)")
+
+
 def test_the_corner_cell_of_the_two_ways_table_has_its_own_width():
     """`.ways td { width: 44% }` would stretch the empty corner cell of the header row (a td, so
     that it is not an empty header) and push the label column from 138px to 500px."""

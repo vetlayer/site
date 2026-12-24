@@ -146,8 +146,9 @@ def check_document(root):
         out.append(f"{len(find(root, 'main'))} main")
     ids = {e.attrs["id"] for e in root.walk() if "id" in e.attrs}
     for a in find(root, "a"):
-        if re.search(r"\bskip\b", a.name_text(), re.I):
-            if a.attrs.get("href", "")[:1] != "#" or a.attrs["href"][1:] not in ids:
+        href = a.attrs.get("href", "")
+        if href.startswith("#") and re.search(r"\bskip\b", a.name_text(), re.I):
+            if href[1:] not in ids:
                 out.append("a skip link reaches nothing")
     return out
 
@@ -247,6 +248,9 @@ def check_forms(root):
                     break
             else:
                 out.append(f"radio {e.attrs.get('name')!r} is in no named group")
+    for group in find(root, "fieldset"):
+        if not any(c.tag == "legend" and not c.hidden() and c.name_text() for c in group.children):
+            out.append("a fieldset has no visible legend")
     for lab in find(root, "label"):
         target = root_ids(root).get(lab.attrs.get("for", ""))
         if "for" in lab.attrs and target is not None:
@@ -473,6 +477,8 @@ BROKEN = {
         GOOD.replace('<input id="a">', '<input id="a" aria-describedby="nope">'),
     ],
     "forms": [
+        GOOD.replace("<ul>", "<fieldset><legend hidden>G</legend></fieldset><ul>"),
+        GOOD.replace("<ul>", "<fieldset><legend> </legend></fieldset><ul>"),
         GOOD.replace('<label for="a">A</label>', ""),
         GOOD.replace("<ul>", '<input type="radio" name="r"><ul>'),
         GOOD.replace("<ul>", '<p class="err">Bad</p><ul>'),
@@ -540,3 +546,8 @@ def test_each_check_fails_a_deliberately_broken_page(check, i):
 
 def test_every_check_has_a_broken_page():
     assert set(BROKEN) == set(CHECKS)
+
+
+def test_an_ordinary_link_with_the_word_skip_is_not_taken_for_a_skip_link():
+    link = '<a href="/rules">Skip the form and read the rules</a><main>'
+    assert check_document(tree(GOOD.replace("<main>", link))) == []

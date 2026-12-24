@@ -28,9 +28,9 @@ ALLOWED = {
     *(f"/static/fonts/{name}" for name in FONTS),
 }
 
-# Per file, raw bytes (measured: css 32 470, js 4 549, favicon 275, each font 10 to 12.7 kB).
+# Per file, raw bytes (measured: js 4 549, favicon 275, each font 10 to 12.7 kB).
 FILE_BUDGET = {
-    "/static/site.css": 41_000,  # measured at the tip of launch/print (about 35 600) plus 15 percent
+    "/static/site.css": 41_000,  # measured at the tip of launch/print (about 35 400) plus 15 percent
     "/static/site.js": 5_200,  # it does two small things; 15 percent
     "/static/favicon.svg": 320,  # the two bars on a square
 }
@@ -38,9 +38,9 @@ FONT_BUDGET_EACH = 14_500  # the largest of the six is 12 732 bytes; 14 percent
 MAX_FONT_FILES = {"next": 4, "mono": 2}
 # Everything a first visit fetches besides the page: the three files and all six fonts.
 FIRST_VISIT_RAW = (
-    168_000  # the largest page, at the tip of launch/print (about 146 600); 15 percent
+    168_000  # the largest page, at the tip of launch/print (about 146 100); 15 percent
 )
-FIRST_VISIT_GZIP = 97_000  # the largest measured is 84 466; 15 percent
+FIRST_VISIT_GZIP = 97_000  # the largest, at the same tip, is about 85 400; 14 percent
 
 # Per page: (raw bytes of HTML, gzip bytes of HTML, why this much).
 HTML_BUDGET = {
@@ -59,7 +59,7 @@ HTML_BUDGET = {
     "posts-empty": (2_900, 1_050, "a short page"),
     "503": (3_000, 1_150, "a short page"),
     "posts": (3_000, 1_100, "a short list"),
-    "post": (3_000, 1_100, "the page around a short post; a long post adds its own text"),
+    "post": (2_850, 1_100, "the page around a short post; a long post adds its own text"),
     "report-clean": (10_800, 3_200, "a report with nothing found: the fourteen tiles"),
     "report-gone": (4_200, 1_600, "a short page and the form"),
     "could-not-lint": (4_200, 1_650, "a short page and the form"),
@@ -236,8 +236,9 @@ def test_the_stylesheet_loads_only_the_fonts_and_nothing_else():
     css = (STATIC / "site.css").read_text()
     urls = css_urls(css)
     assert sorted(urls) == sorted(f"/static/fonts/{n}" for n in FONTS)
-    assert "@import" not in css
-    assert not re.search(r"https?:|//", re.sub(r'url\("/static', "", css).replace("/*", ""))
+    code = re.sub(r"/\*.*?\*/", "", css, flags=re.S)  # a comment may name an address
+    assert "@import" not in code
+    assert not re.search(r"https?:|//", code)
 
 
 def test_the_script_names_no_file_to_load():
