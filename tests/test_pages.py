@@ -89,9 +89,10 @@ def test_home_page(client):
 
 def test_home_form_fields(client):
     page = parse(client.get("/").text)
-    tags = {t: a for t, a in page.tags if t in {"form", "select"}}
-    assert tags["form"]["method"].lower() == "post"
-    assert tags["form"]["action"] == "/lint"
+    tags = {t: a for t, a in page.tags if t == "select"}
+    forms = {a["action"]: a for t, a in page.tags if t == "form"}
+    assert set(forms) == {"/lint", "/updates"}  # the lint form, and the email form
+    assert all(f["method"].lower() == "post" for f in forms.values())
     inputs = {a.get("name"): a for t, a in page.tags if t == "input"}
     assert inputs["url"]["type"] == "url"
     assert inputs["header_value"]["type"] == "password"
@@ -105,7 +106,7 @@ def test_home_form_fields(client):
 def test_home_labels_every_field(client):
     page = parse(client.get("/").text)
     labelled = {a["for"] for t, a in page.tags if t == "label" and "for" in a}
-    assert labelled == {"url"}
+    assert labelled == {"url", "em"}
     for t, a in page.tags:
         if t in {"input", "select"} and a.get("name") in {"header_name", "header_value"}:
             assert a.get("aria-label")

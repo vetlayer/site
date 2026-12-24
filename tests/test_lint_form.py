@@ -92,7 +92,7 @@ def form_state(html: str) -> dict:
         "options": options,
         "header_open": bool(details and details.group(1)),
         "error": htmllib.unescape(re.sub(r"<[^>]+>", "", err.group(1))).strip() if err else None,
-        "forms": [a for t, a in tags if t == "form"],
+        "forms": [a for t, a in tags if t == "form" and a.get("action") == "/lint"],
     }
 
 
@@ -748,7 +748,9 @@ def test_the_form_has_no_dead_controls_and_every_control_is_named(pages):
             if tag == "button":
                 assert in_form and a["type"] == "submit", name
             elif in_form:
-                assert a.get("name") in {"url", "header_name", "header_value"}, (name, a)
+                # the landing page's email form is covered in test_landing.py
+                assert a.get("name") in {"url", "header_name", "header_value", "email"}, (name, a)
+                assert a.get("name") != "email" or is_landing(r.text), name
                 labelled = a.get("id") in page.label_for or "aria-label" in a
                 assert labelled, (name, a)
             else:
