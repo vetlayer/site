@@ -262,13 +262,46 @@ def noise(n):
     return '{"server": "' + os.urandom(n // 2).hex() + '"}'
 
 
-def test_the_report_cap_is_64_kib_compressed():
-    assert MAX_REPORT_BYTES == 64 * 1024
+def test_the_report_cap_is_256_kib_compressed():
+    assert MAX_REPORT_BYTES == 256 * 1024 == 262144
+
+
+def hex_report(n):
+    """A report of n random hex characters from a fixed seed: it compresses to about 0.57 n."""
+    import random
+
+    rng = random.Random(7)
+    return '{"server": "' + "".join(rng.choices("0123456789abcdef", k=n)) + '"}'
+
+
+# With this seed these lengths compress (zlib level 6) to exactly the cap and one byte more.
+AT_CAP, ONE_OVER = 459467, 459468
+
+
+def test_a_report_between_64_and_256_kib_compressed_is_stored_and_read_back(store):
+    text = hex_report(300_000)
+    size = len(zlib.compress(text.encode(), 6))
+    assert 64 * 1024 < size < 256 * 1024
+    rid = store.put("a.example", 0, text)
+    assert store.get(rid).report_json == text
+
+
+def test_a_report_of_exactly_the_cap_is_kept_and_one_byte_more_is_refused(store):
+    at = hex_report(AT_CAP)
+    assert len(zlib.compress(at.encode(), 6)) == 262144
+    over = hex_report(ONE_OVER)
+    assert len(zlib.compress(over.encode(), 6)) == 262145
+    kept = store.put("a.example", 0, at)
+    assert store.get(kept).report_json == at
+    with pytest.raises(ReportTooLarge):
+        store.put("b.example", 0, over)
+    assert store.count() == 1  # nothing stored and nothing evicted
+    assert store.get(kept) is not None
 
 
 def test_a_report_over_the_cap_raises_a_named_error_and_stores_nothing(store):
     with pytest.raises(ReportTooLarge):
-        store.put("a.example", 0, noise(200_000))
+        store.put("a.example", 0, noise(700_000))
     assert store.count() == 0
 
 
