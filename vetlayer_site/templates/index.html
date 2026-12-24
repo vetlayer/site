@@ -8,7 +8,7 @@
 {%- set card = example.card -%}
 <section class="hero"><div class="wrap">
 <h1 class="h1">Agents can’t ask what you meant.</h1>
-<p class="lede">An agent picks a tool from its name, its description and its parameters, and nothing else. Vetlayer checks that list against fourteen published design rules and shows you where an agent will have to guess.</p>
+<p class="lede">An agent picks a tool from its name, its description and its parameters, and nothing else. Vetlayer checks that list against nine of its fourteen published design rules and shows you where an agent will have to guess.</p>
 {{ lint_form(form, "#local") }}
 </div></section>
 <section class="sec"><div class="wrap">
@@ -44,11 +44,11 @@
 <section class="sec" id="local"><div class="wrap">
 <div class="sec-head"><h2 class="h2">Two ways to run it</h2><p class="sub">The same linter and the same rules, on the site or on your machine.</p></div>
 <table class="ways">
-<thead><tr><th></th><th>On vetlayer.dev</th><th>On your machine and in CI</th></tr></thead>
+<thead><tr><td></td><th scope="col">On vetlayer.dev</th><th scope="col">On your machine and in CI</th></tr></thead>
 <tbody>
-<tr><th>You give it</th><td data-l="On vetlayer.dev">One public https URL. Add an Authorization or X-API-Key header if the server needs one.</td><td data-l="On your machine and in CI">A URL, a command that starts a local server, or a saved tool list.</td></tr>
-<tr><th>It does</th><td data-l="On vetlayer.dev">Connects, asks for the tool list and never calls a tool.</td><td data-l="On your machine and in CI">The same, from your machine. Nothing leaves it.</td></tr>
-<tr><th>You get</th><td data-l="On vetlayer.dev">A report at an unlisted link, kept for up to 7 days. Download it as JSON or copy it as Markdown.</td><td data-l="On your machine and in CI">Text, JSON, Markdown or HTML, and an exit code your CI can fail on.</td></tr>
+<tr><th scope="row">You give it</th><td data-l="On vetlayer.dev">One public https URL. Add an Authorization or X-API-Key header if the server needs one.</td><td data-l="On your machine and in CI">A URL, a command that starts a local server, or a saved tool list.</td></tr>
+<tr><th scope="row">It does</th><td data-l="On vetlayer.dev">Connects, asks for the tool list and never calls a tool.</td><td data-l="On your machine and in CI">The same, from your machine. Nothing leaves it.</td></tr>
+<tr><th scope="row">You get</th><td data-l="On vetlayer.dev">A report at an unlisted link, kept for up to 7 days. Download it as JSON or copy it as Markdown.</td><td data-l="On your machine and in CI">Text, JSON, Markdown or HTML, and an exit code your CI can fail on.</td></tr>
 </tbody></table>
 <div class="local"><h3 class="h3">Run it locally</h3>
 <div class="cmd"><pre><span class="p">$ </span><code>{{ local_command }} <span class="a a-url">--url https://mcp.example.com/mcp</span><span class="a a-stdio">--stdio "python server.py"</span><span class="a a-file">--file tools-list.json</span><span class="a a-header"> --header "Authorization: Bearer $TOKEN"</span><span class="a a-warn"> --fail-on warning</span><span class="a a-json"> --format json</span><span class="a a-md"> --format markdown</span><span class="a a-html"> --format html</span></code></pre></div>

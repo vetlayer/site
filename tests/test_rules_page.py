@@ -2,6 +2,7 @@
 
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -136,7 +137,7 @@ def test_the_rule_columns_link_every_rule_to_its_anchor(html):
     cols = html[html.index('<div class="rulecols">') : html.index('<section class="group">')]
     found = re.findall(r'<span class="rid">(R\d+)</span><a href="#(r\d+)">(.*?)</a>', cols)
     assert [(a, b) for a, b, _ in found] == [(r, r.lower()) for r in RULE_IDS]
-    assert cols.count("<h3>") == 4
+    assert cols.count("<h2>") == 4 and "<h3>" not in cols  # under the h1, so h2
 
 
 def test_the_rule_columns_macro_takes_a_link_prefix(app):
@@ -384,3 +385,11 @@ def test_r11_does_not_fire_for_a_write_declared_idempotent():
     declared = quiet_tool("delete_ticket", annotations={"idempotentHint": True})
     assert len(r_findings("R11", plain)) == 1
     assert r_findings("R11", declared) == []
+
+
+def test_r11_says_when_it_fires_in_the_maintainers_words():
+    text = (Path(__file__).parent.parent / "content/rules.md").read_text()
+    assert (
+        "- When it fires: Fires for a write with no idempotency key parameter, unless it sets "
+        "idempotentHint."
+    ) in text

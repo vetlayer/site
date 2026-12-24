@@ -19,7 +19,7 @@ from pathlib import Path
 
 DAY = 86400
 TTL_SECONDS = 7 * DAY
-DEFAULT_MAX_BYTES = 500 * 1024 * 1024
+DEFAULT_MAX_BYTES = 400 * 1024 * 1024
 MAX_REPORT_BYTES = 256 * 1024  # one report, compressed
 ID_PATTERN = r"[A-Za-z0-9_-]{22}"  # secrets.token_urlsafe(16)
 _ID = re.compile(ID_PATTERN)

@@ -1,7 +1,7 @@
 {#- The fourteen rules in their groups, one column per group. `prefix` is "" on the rules page and "/rules" elsewhere. -#}
-{% macro rulecols(page, prefix="") -%}
+{% macro rulecols(page, prefix="", level="h3") -%}
 <div class="rulecols">
-{%- for group in page.groups %}<div><h3>{{ group.name }}</h3><ol>
+{%- for group in page.groups %}<div><{{ level }}>{{ group.name }}</{{ level }}><ol>
 {%- for rule in group.rules %}<li><span class="rid">{{ rule.id }}</span><a href="{{ prefix }}#{{ rule.id | lower }}">{{ rule.title }}</a></li>
 {%- endfor %}</ol></div>
 {%- endfor %}
