@@ -3,6 +3,7 @@
 import datetime
 import re
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -198,12 +199,56 @@ def load_rules(text: str) -> RulesPage:
     return RulesPage(title, lead, tuple(Group(n, tuple(r)) for n, r in groups))
 
 
+DESCRIPTION_LIMIT = 200
+
+
+class _FirstParagraph(HTMLParser):
+    """The text of the first <p> in rendered Markdown, tags dropped, entities decoded."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.text = ""
+        self._depth = 0
+        self.done = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "p" and not self.done:
+            self._depth += 1
+
+    def handle_endtag(self, tag):
+        if tag == "p" and self._depth:
+            self._depth -= 1
+            self.done = True
+
+    def handle_data(self, data):
+        if self._depth and not self.done:
+            self.text += data
+
+
+def preview_description(html: str, limit: int = DESCRIPTION_LIMIT) -> str:
+    """A post's first paragraph as plain text, cut at a word end so that the result, with its
+    "…", is at most `limit` characters. "" when the post has no paragraph."""
+    parser = _FirstParagraph()
+    parser.feed(html)
+    text = " ".join(parser.text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1]
+    if text[limit - 1] != " ":  # the cut falls inside a word: drop that word
+        cut = cut.rpartition(" ")[0] or cut
+    return cut.rstrip() + "…"
+
+
 @dataclass(frozen=True)
 class Post:
     slug: str
     title: str
     date: datetime.date
     html: str
+
+    @property
+    def description(self) -> str:
+        return preview_description(self.html)
 
 
 def parse_front_matter(text: str, name: str) -> tuple[dict[str, object], str]:

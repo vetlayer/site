@@ -1,0 +1,34 @@
+<!doctype html>
+<!--
+The link-preview picture, 1200 by 630. One command makes vetlayer_site/static/preview.png from this file:
+  uv run --no-project --with playwright python design/make_preview.py
+No script, no request: the fonts are the site's own files, read by relative path.
+Colors are from tokens.md: pine ground, the mark's fixed red and yellow, the light ink.
+Everything sits inside the middle 1000 by 500, because previews crop.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vetlayer preview</title>
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 800; src: url("../vetlayer_site/static/fonts/atkinson-hyperlegible-next-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 500; src: url("../vetlayer_site/static/fonts/atkinson-hyperlegible-next-latin-500-normal.woff2") format("woff2"); }
+html, body { margin: 0; }
+body { width: 1200px; height: 630px; background: #092920; color: #E6F1EA; font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif; overflow: hidden; position: relative; }
+.card { position: absolute; left: 120px; top: 150px; width: 960px; }
+.brand { display: flex; align-items: center; gap: 30px; }
+.brand svg { width: 150px; height: 150px; flex: none; margin-left: -15px; }
+.name { font-weight: 800; font-size: 136px; line-height: 1; letter-spacing: -0.024em; }
+.line { margin: 56px 0 0; font-weight: 500; font-size: 48px; line-height: 1.15; letter-spacing: -0.012em; color: #B7D1C3; }
+</style>
+</head>
+<body>
+<div class="card">
+<div class="brand">
+<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="4" width="16" height="4" rx="1" fill="#EE6A5A"/><rect x="2" y="12" width="16" height="4" rx="1" fill="#EFC348"/></svg>
+<div class="name">Vetlayer</div>
+</div>
+<p class="line">Agents can’t ask what you meant.</p>
+</div>
+</body>
+</html>

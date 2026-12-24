@@ -155,3 +155,15 @@ Decided in review, so do not bring them back without asking.
 - The finding count said more than once in a row.
 - A second report order, worst first. Rules are always in rule order.
 - A dark theme.
+
+## The link preview picture
+
+`vetlayer_site/static/preview.png` (1200 by 630) is what a link preview shows. Its source is
+`design/preview.html`: the mark and the name on pine, and the homepage headline in the light
+ink, in the site's own font and the colors of `tokens.md`, inside the middle 1000 by 500
+because previews crop. It has no script and makes no request. To make the PNG again after
+changing the source, run this from the repository root (it needs Playwright and a Chromium that
+Playwright has installed):
+
+`uv run --no-project --with playwright python design/make_preview.py`
+
