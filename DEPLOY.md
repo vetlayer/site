@@ -2,19 +2,19 @@
 
 For the maintainer only. Agent sessions never run any of this.
 
-Status of these instructions: first deployed on 2026-12-24 from `13cab67` to https://vetlayer-site.fly.dev. The `fly` commands in steps 1 to 5 and the checks in step 7 have been run and work as written (the forged header check gave 502, then 429). Not run yet: step 6 (domain), step 8 (badge), step 9 (update, roll back, email addresses) and "Stopping the site". The flags in those were checked against Fly's documentation but not run. Read the output of each step before the next.
+Status of these instructions: first deployed on 2026-12-24 from `13cab67` to https://vetlayer-site.fly.dev. The `fly` commands in steps 1 to 5 have been run and work as written. The checks in step 7 passed at `vetlayer-site.fly.dev` (the forged header check gave 502, then 429). Not run yet: step 6 (domain), step 8 (badge), step 9 (update, roll back, email addresses) and "Stopping the site". The flags in those were checked against Fly's documentation but not run. Read the output of each step before the next.
 
 The site must run as exactly one machine: the rate limits are kept in the memory of one process, and the volume belongs to one machine.
 
 ## Launch day
 
-These commands need the laptop. The steps are in [step 6](#6-domain-and-certificate); this is the short form.
+These commands need the laptop; run them from the repository. The steps are in [step 6](#6-domain-and-certificate); this is the short form.
 
 ```
 fly certs add vetlayer.dev
 ```
 
-It prints the A and AAAA records. Create both at the apex (`vetlayer.dev`, no `www`) with the values it prints. At Cloudflare, set them to "DNS only" (grey cloud).
+It prints the A and AAAA records. Create both at the apex (`vetlayer.dev`, no `www`) with the values it prints. At Cloudflare, set them to "DNS only" (the grey cloud, not the orange one).
 
 ```
 fly certs check vetlayer.dev
@@ -22,7 +22,7 @@ fly certs check vetlayer.dev
 
 Run it until it says the certificate is issued.
 
-`www.vetlayer.dev` is not set up. It has no record and no certificate.
+`www.vetlayer.dev` is not set up.
 
 ## Stopping the site
 
@@ -36,7 +36,7 @@ fly scale count 0 -a vetlayer-site
 
 It shows a plan and asks y/N. It destroys the machine. It keeps the volume (reports and email addresses). The app stays too. The volume is still billed. What a visitor sees meanwhile is not documented.
 
-To come back, from the repository:
+To come back, from the repository, on the version you want live:
 
 ```
 fly deploy --ha=false
@@ -45,21 +45,24 @@ fly deploy --ha=false
 Use that, not `fly scale count 1`. Fly's documentation says scaling up clones an existing machine, and there is none. Then check:
 
 ```
+fly status
 fly volumes list
 ```
 
-Expect ONE volume named `data`, attached. Which volume the deploy takes is not documented, so check.
+Expect exactly ONE machine and ONE volume named `data`, attached. Which volume the deploy takes is not documented, so check. If there are two volumes, delete neither: one of them holds the email addresses.
 
 Things that do not work as a pause:
 
-- `fly machine stop` does not keep it offline. `auto_start_machines` is not set in `fly.toml`, and its default is `true`, so a visit starts it again.
+- `fly machine stop` does not keep it offline. `auto_start_machines` is not set in `fly.toml`, and its default is `true`, so a visit can start it again.
 - `fly apps destroy vetlayer-site` deletes the volume too and cannot be undone.
 
 ## After a deploy
 
-One tap each. Everything here works on a phone except the forged header check in [step 7](#7-checks-after-the-deploy).
+One tap each. Everything in this list works on a phone. Step 7 needs the laptop: [the checks](#7-checks-after-the-deploy).
 
 These use Fly's address, which works before the domain is attached. After [step 6](#6-domain-and-certificate), open them at `vetlayer.dev` as well. Step 7 is written with `vetlayer.dev`: until step 6 is done, use `vetlayer-site.fly.dev` there.
+
+`robots.txt` and `preview.png` are newer than the first deploy: `13cab67` does not have them.
 
 - https://vetlayer-site.fly.dev/healthz
   200. The word `ok`.
@@ -93,15 +96,16 @@ Expect: a browser window opens; the terminal ends with "successfully logged in".
 fly launch --copy-config --no-deploy --ha=false --name vetlayer-site --region sjc
 ```
 
-Expect: Fly reads `fly.toml` and creates the app `vetlayer-site`; nothing is deployed. If it says the name is taken, change `app` in `fly.toml` and run the command again with the new name. If it offers to change settings or to create a database, answer no. Then clean up after `fly launch`. It did three things last time.
+Expect: Fly reads `fly.toml` and creates the app `vetlayer-site`; nothing is deployed. If it says the name is taken, change `app` in `fly.toml` and run the command again with the new name. If it offers to change settings or to create a database, answer no. Then clean up after `fly launch`.
 
-1. It rewrote `fly.toml`: the comments were gone, the values were the same. Put the file back:
+1. It rewrote `fly.toml`: the comments were gone, the values were the same. Look first, then put the file back:
 
 ```
+git diff fly.toml
 git checkout fly.toml
 ```
 
-The one machine, the volume, the health check and `auto_stop_machines = "off"` must stay as they were. `git diff fly.toml` shows what changed.
+If you changed `app` because the name was taken, make that change again now, and use your name in place of `vetlayer-site` below. The one machine, the volume, the health check and `auto_stop_machines = "off"` must stay as they were.
 
 2. It made `.github/workflows/fly-deploy.yml` and a deploy token for it. A deploy is your own act, and that workflow would deploy from GitHub. Delete the file and revoke the token:
 
@@ -111,9 +115,9 @@ fly tokens list -a vetlayer-site
 fly tokens revoke <id>
 ```
 
-Use the id from the list. Expect: `git status` is clean, and the list shows the token as revoked.
+Use the id from the list. The revoke asks for no confirmation. Expect: the file is gone from `git status`, and the list, run again, shows a revocation time for the token.
 
-3. Also check whether GitHub has a repository secret `FLY_API_TOKEN`. Nobody looked after the first deploy. If it is there, delete it (Settings, Secrets and variables, Actions).
+3. Also check whether GitHub has a repository secret `FLY_API_TOKEN`. It is not known whether the first deploy left one. If it is there, delete it (Settings, Secrets and variables, Actions).
 
 Fly documents `fly launch --no-github-workflow` ("Skip automatically provisioning a GitHub fly deploy workflow"). It was not tried, and it is not in the command above.
 
