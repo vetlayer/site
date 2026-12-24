@@ -262,7 +262,7 @@ a.btn.ghost { display: inline-block; border: 1.5px solid var(--line2); border-ra
 
 /* rule columns */
 .rulecols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
-.rulecols h3 { font-size: 17px; line-height: 1.25; font-weight: 700; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+.rulecols :is(h2, h3) { font-size: 17px; line-height: 1.25; font-weight: 700; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
 .rulecols ol { list-style: none; }
 .rulecols li { display: grid; grid-template-columns: 42px 1fr; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; line-height: 1.35; }
 .rid { font-family: var(--mono); font-size: 14px; color: var(--faint); }
@@ -271,7 +271,7 @@ a.btn.ghost { display: inline-block; border: 1.5px solid var(--line2); border-ra
 /* two ways table */
 .ways { width: 100%; border-collapse: collapse; line-height: 1.45; }
 .ways th, .ways td { text-align: left; vertical-align: top; padding: 16px 28px 16px 0; border-bottom: 1px solid var(--line); }
-.ways thead th { font-size: 20px; font-weight: 700; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
+.ways thead :is(th, td) { font-size: 20px; font-weight: 700; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
 .ways tbody th { width: 150px; font-size: 14.5px; font-weight: 700; color: var(--soft); }
 .ways td { width: 44%; }
 

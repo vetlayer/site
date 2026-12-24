@@ -136,7 +136,7 @@ def test_the_rule_columns_link_every_rule_to_its_anchor(html):
     cols = html[html.index('<div class="rulecols">') : html.index('<section class="group">')]
     found = re.findall(r'<span class="rid">(R\d+)</span><a href="#(r\d+)">(.*?)</a>', cols)
     assert [(a, b) for a, b, _ in found] == [(r, r.lower()) for r in RULE_IDS]
-    assert cols.count("<h3>") == 4
+    assert cols.count("<h2>") == 4 and "<h3>" not in cols  # under the h1, so h2
 
 
 def test_the_rule_columns_macro_takes_a_link_prefix(app):
