@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_lint_form.html" import lint_form %}
 {% set heading = "No report for" if too_large else "Could not lint" %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">
+{% endblock %}
 {% block title %}{{ heading }} {{ host }}{% endblock %}
 {% block content %}
 <section class="rhead"><div class="wrap"><div class="narrow">

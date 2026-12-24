@@ -4,6 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+{% block robots %}{% endblock -%}
 <title>{% block title %}Vetlayer{% endblock %}</title>
 {%- set description = meta_description | default(home_description, true) %}
 <meta name="description" content="{{ description }}">

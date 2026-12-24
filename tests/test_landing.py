@@ -101,7 +101,7 @@ def test_the_mockups_words_are_served_exactly(html, words):
 def test_the_hero(html):
     assert (
         "An agent picks a tool from its name, its description and its parameters, and nothing "
-        "else. Vetlayer checks that list against fourteen published design rules and shows you "
+        "else. Vetlayer checks that list against nine of its fourteen published design rules and shows you "
         "where an agent will have to guess."
     ) in html
 
@@ -315,3 +315,14 @@ def test_nothing_the_landing_page_puts_in_the_tinted_band_can_use_faint(html):
     for sels in faint:
         for sel in sels:
             assert not (set(re.findall(r"\.([\w-]+)", sel)) & classes), sel
+
+
+def test_the_hero_numbers_are_the_pinned_rules_run_and_the_rules_on_the_rules_page(html):
+    from vetlayer.rules import RULES as LINTER_RULES
+
+    nine = {9: "nine"}[len(LINTER_RULES)]
+    on_page = re.findall(
+        r"^\*\*R\d+\. ", (Path(__file__).parent.parent / "content/rules.md").read_text(), re.M
+    )
+    fourteen = {14: "fourteen"}[len(on_page)]
+    assert f"against {nine} of its {fourteen} published design rules" in html

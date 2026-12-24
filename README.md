@@ -19,7 +19,7 @@ Every page carries a title, a description and an image for the preview a link sh
 
 ## Unlisted reports
 
-"Unlisted" means the site gives a crawler no way to a visitor's report: its page and downloads are marked `noindex, nofollow` (also when the link is gone or errors), `/robots.txt` asks crawlers to stay out of `/lint/`, no page of the site links to a report, and every response says `Referrer-Policy: no-referrer`, so the id does not travel to another site. It does not mean private: anyone who has the link can open the report until it expires after 7 days. If someone posts the link in public, a search engine that obeys `robots.txt` will not read the report, but it does not see `noindex` either and may list the bare address; a link-preview service that obeys it shows no preview for a report. The server's access log is off, so the id is not written to a log either.
+"Unlisted" means the site gives a crawler no way to a visitor's report: its page and downloads are marked `noindex, nofollow` in a header, and the page in a `robots` meta tag as well (also when the link is gone or errors), no page of the site links to a report, and every response says `Referrer-Policy: no-referrer`, so the id does not travel to another site. It does not mean private: anyone who has the link can open the report until it expires after 7 days. There is no `robots.txt` on purpose: a crawler that is kept out of `/lint/` never reads the `noindex`, and could still list the bare address of a report whose link someone posted in public. The server's access log is off, so the id is not written to a log either.
 
 ## Fonts
 
@@ -57,7 +57,7 @@ All are environment variables; none is required.
 | `VETLAYER_SITE_CONTENT_DIR` | `content/` next to the package | Folder with `rules.md` and `posts/`. |
 | `VETLAYER_SITE_DATA_DIR` | `./data` | Where `site.db` lives (gitignored). |
 | `VETLAYER_SITE_MAX_CONCURRENT` | `2` | Lint runs at once; a third visitor gets a 503 straight away. |
-| `VETLAYER_SITE_MAX_STORE_BYTES` | `524288000` (500 MiB) | Cap on stored report bytes; visitor reports are deleted first, oldest first, then the others, oldest first. |
+| `VETLAYER_SITE_MAX_STORE_BYTES` | `419430400` (400 MiB) | Cap on stored report bytes; visitor reports are deleted first, oldest first, then the others, oldest first. |
 | `VETLAYER_SITE_BADGE_HOSTS` | empty | Hosts that have a badge (see The badge), separated by commas or spaces. An invalid entry stops the site at startup. |
 | `VETLAYER_SITE_TRUST_FLY_CLIENT_IP` | off | Set to `1` behind Fly.io so the rate limit uses `Fly-Client-IP`. Leave off anywhere else, because the header can be forged. |
 
@@ -65,7 +65,7 @@ All are environment variables; none is required.
 
 `POST /lint` checks the URL (https only, a public host, no credentials in it), then starts a separate child process (`python -I -m vetlayer_site.lint_child`) that runs the real `vetlayer lint --url` and prints one JSON report. The request, including any header value, goes to the child on stdin, never on its command line. The child checks the address of every connection when it is made and refuses anything that is not a public address, so a name that changes its answer cannot send it to a private one. It runs only `tools/list`; it never calls a tool. On Linux it has a memory limit. The parent kills the whole process group at a 10 second deadline or at 1 MiB of output.
 
-Four limits can leave a check with a report this page will not show: the child's output passes 1 MiB; the stored report would pass 256 KiB compressed; the rendered page would pass `MAX_PAGE_BYTES` (2 MiB of UTF-8 bytes, the whole page, worked out before anything is stored and again when a stored report is opened, in a worker thread so that the event loop is never held); or the linter stops at 2000 tools. All four have one answer: HTTP 502, nothing is stored, a page headed "No report for {host}" with the sentence “This server lists more tools than this page can report on. Run the linter on your machine instead.”, the local command with a made-up address (never the visitor's address or header), and the form under it with the address filled in under the usual rules. A server whose own answer is over the 16 MiB read limit, or compressed, is a different failure: the could-not-lint page says “The server's answer was too large to check.” or that this site reads uncompressed replies only.
+Four limits can leave a check with a report this page will not show: the child's output passes 1 MiB; the stored report would pass 256 KiB compressed; the rendered page would pass `MAX_PAGE_BYTES` (2 MiB of UTF-8 bytes, the whole page, worked out before anything is stored and again when a stored report is opened, in a worker thread so that the event loop is never held); or the linter stops at 2000 tools. All four have one answer: HTTP 502, nothing is stored, a page headed "No report for {host}" with the sentence “This server's report is too large for this page. Run the linter on your machine instead.”, the local command with a made-up address (never the visitor's address or header), and the form under it with the address filled in under the usual rules. A server whose own answer is over the 16 MiB read limit, or compressed, is a different failure: the could-not-lint page says “The server's answer was too large to check.” or that this site reads uncompressed replies only.
 
 A header value (`Authorization` or `X-API-Key` only) is used for that one run. If the report holds the value, or any run of 12 characters of its credential (8 for a credential of 8 to 23 characters), ignoring case, the report is thrown away. A credential of 4 to 7 characters is matched only whole, and under 4 characters only the whole header value counts. A first word such as `Bearer` or `Basic` is not part of the credential, and is not searched; any other first word is. A credential written in groups is also searched with its spaces removed. The pinned linter makes a check of its own first, on the whole tool list as well as the report, and it matches a credential of any length, so a very short one is refused with almost any server. The page then says the report "contains part of the header value": that is also shown when nothing was echoed and a run of the key happens to appear in the server's own name or in the linter's text. This check cannot catch a server that already has the value and shows it in another form: encoded or reversed, a decoded `Basic` value, characters inserted between the key's characters, or a fragment shorter than the run.
 
@@ -108,7 +108,7 @@ gitleaks detect --redact --no-banner
 
 ## Maintainer setup
 
-Agent sessions do not write their own permission files, so the agent settings ship in `bootstrap/claude/`. Move them into place once: `mkdir -p .claude && git mv bootstrap/claude/* .claude/`, then commit.
+Agent sessions do not write their own permission files. The agent settings are in `.claude/` and are changed by the maintainer only.
 
 ## License
 
