@@ -274,10 +274,6 @@ def hex_report(n):
     return '{"server": "' + "".join(rng.choices("0123456789abcdef", k=n)) + '"}'
 
 
-# With this seed these lengths compress (zlib level 6) to exactly the cap and one byte more.
-AT_CAP, ONE_OVER = 459467, 459468
-
-
 def test_a_report_between_64_and_256_kib_compressed_is_stored_and_read_back(store):
     text = hex_report(300_000)
     size = len(zlib.compress(text.encode(), 6))
@@ -286,17 +282,20 @@ def test_a_report_between_64_and_256_kib_compressed_is_stored_and_read_back(stor
     assert store.get(rid).report_json == text
 
 
-def test_a_report_of_exactly_the_cap_is_kept_and_one_byte_more_is_refused(store):
-    at = hex_report(AT_CAP)
-    assert len(zlib.compress(at.encode(), 6)) == 262144
-    over = hex_report(ONE_OVER)
-    assert len(zlib.compress(over.encode(), 6)) == 262145
-    kept = store.put("a.example", 0, at)
-    assert store.get(kept).report_json == at
+def test_a_report_of_exactly_the_cap_is_kept_and_one_byte_more_is_refused(tmp_path, clock):
+    # The cap is set from the size itself: another zlib build compresses to another size.
+    text = hex_report(20_000)
+    size = len(zlib.compress(text.encode(), 6))
+    exact = Storage(tmp_path / "exact.db", clock=clock, max_report_bytes=size)
+    assert exact.get(exact.put("a.example", 0, text)).report_json == text
+    exact.close()
+    under = Storage(tmp_path / "under.db", clock=clock, max_report_bytes=size - 1)
+    kept = under.put("a.example", 0, REPORT)
     with pytest.raises(ReportTooLarge):
-        store.put("b.example", 0, over)
-    assert store.count() == 1  # nothing stored and nothing evicted
-    assert store.get(kept) is not None
+        under.put("b.example", 0, text)
+    assert under.count() == 1  # nothing stored and nothing evicted
+    assert under.get(kept) is not None
+    under.close()
 
 
 def test_a_report_over_the_cap_raises_a_named_error_and_stores_nothing(store):

@@ -135,3 +135,13 @@ def test_readme_says_the_report_form_also_sends_the_reports_id():
     readme = (ROOT / "README.md").read_text()
     assert "Nothing else is sent" not in readme
     assert "also sends the report's id" in readme
+
+
+def test_readme_says_the_output_limit_usually_comes_before_the_report_cap():
+    from vetlayer_site.runner import MAX_OUTPUT
+    from vetlayer_site.storage import MAX_REPORT_BYTES
+
+    readme = (ROOT / "README.md").read_text()
+    assert f"capped at {MAX_REPORT_BYTES // 1024} KiB compressed" in readme
+    assert MAX_OUTPUT == 1024 * 1024
+    assert "the 1 MiB limit on a check's output (above) is usually reached first" in readme
