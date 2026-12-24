@@ -344,5 +344,7 @@ def test_the_fourteen_articles_of_the_rules_mockup_match_rules_md():
             assert a["parts"]["dt"].endswith("On bikeshop"), rule.id
         else:
             assert a["parts"]["dt"].endswith("Checked from"), rule.id
-            expect = "Your playbooks" if rule.checked_from == "your playbooks" else "A recorded session"
+            expect = (
+                "Your playbooks" if rule.checked_from == "your playbooks" else "A recorded session"
+            )
             assert a["dds"][-1] == expect, rule.id

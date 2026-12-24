@@ -61,7 +61,10 @@ def test_the_source_never_uses(word):
 def test_the_source_has_no_url_no_timer_string_and_is_strict_and_small():
     assert "http" not in SOURCE and "//" not in SOURCE.replace("/*", "").split("*/", 1)[-1]
     assert re.search(r'^"use strict";$', SOURCE, flags=re.M)
-    assert re.findall(r"setTimeout\(\s*(\S)", SOURCE) == ["f", "f"]  # two timers, each a function, never a string
+    assert re.findall(r"setTimeout\(\s*(\S)", SOURCE) == [
+        "f",
+        "f",
+    ]  # two timers, each a function, never a string
     assert len(SOURCE.splitlines()) < 200 and len(SOURCE.encode()) < 8000
 
 
@@ -96,7 +99,7 @@ def test_the_number_of_seconds_is_the_runs_deadline():
 
 def test_the_copy_button_words_and_class():
     assert '"Copy"' in SOURCE and '"Copied"' in SOURCE and '"copy"' in SOURCE
-    assert 'aria-live' in SOURCE and '"polite"' in SOURCE
+    assert "aria-live" in SOURCE and '"polite"' in SOURCE
     assert "2000" in SOURCE and "writeText" in SOURCE
 
 
@@ -215,4 +218,7 @@ def test_a_cancelled_navigation_gives_the_form_back_after_a_delay_longer_than_a_
     assert int(delay.group(1)) > run_s * 1000
     submit = SOURCE.split('form.addEventListener("submit"')[1].split("});")[0]
     assert re.search(r"setTimeout\(function \(\) \{\s*reset\(\);\s*\}, GIVE_UP_MS\)", submit)
-    assert "clearTimeout(giveUp)" in SOURCE.split("function reset()")[1].split("form.addEventListener")[0]
+    assert (
+        "clearTimeout(giveUp)"
+        in SOURCE.split("function reset()")[1].split("form.addEventListener")[0]
+    )

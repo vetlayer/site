@@ -252,7 +252,11 @@ def test_each_option_on_the_command_has_a_control_and_the_other_way_round(html):
 
 
 def test_the_options_are_css_only(html):
-    assert "<script" not in without_site_script(html) and "onchange" not in html and "onclick" not in html
+    assert (
+        "<script" not in without_site_script(html)
+        and "onchange" not in html
+        and "onclick" not in html
+    )
 
 
 def test_the_local_section_is_where_the_helper_link_points(html):
@@ -271,8 +275,14 @@ def test_the_email_form_is_in_the_bands_right_column(html):
     (field,) = re.findall(r"<input[^>]*>", form)
     attrs = dict(re.findall(r'([\w-]+)(?:="([^"]*)")?', field.removeprefix("<input").rstrip(">")))
     assert attrs == {
-        "class": "field", "id": "em", "name": "email", "type": "email", "required": "",
-        "maxlength": "254", "autocomplete": "email", "placeholder": "you@example.com",
+        "class": "field",
+        "id": "em",
+        "name": "email",
+        "type": "email",
+        "required": "",
+        "maxlength": "254",
+        "autocomplete": "email",
+        "placeholder": "you@example.com",
     }
     assert re.search(r'<button class="btn" type="submit">Send me updates</button>', form)
     assert "<p>We keep the address and the time you sent it, and nothing else.</p>" in form

@@ -142,7 +142,10 @@ def test_counting_tells_tools_from_findings_and_pairs_and_takes_the_worst(tmp_pa
     assert other.results["R6"].where == "1 tool"  # tools, not findings
     assert len(r4) > len({f.tool for f in r4})
     assert other.results["R4"].where == f"{len(r4)} pairs"  # pairs, not tools
-    assert (other.results["R5"].severity, other.results["R5"].where) == ("critical", "2 tools")  # one empty, one thin: the worst
+    assert (other.results["R5"].severity, other.results["R5"].where) == (
+        "critical",
+        "2 tools",
+    )  # one empty, one thin: the worst
 
 
 def test_a_list_with_no_finding_is_clean_everywhere(tmp_path):

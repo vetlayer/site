@@ -911,5 +911,6 @@ def test_a_fixed_refusal_sentence_is_never_swapped_for_the_generic_one_by_a_shor
     r = lint(client, url=f"{URL}/mcp", name="", value="value")
     assert r.status_code == 400
     assert (
-        form_state(r.text)["error"] == "Choose which header the value belongs to, or clear the value."
+        form_state(r.text)["error"]
+        == "Choose which header the value belongs to, or clear the value."
     )

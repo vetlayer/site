@@ -725,7 +725,15 @@ def test_the_thank_you_is_identical_for_a_new_and_a_repeated_address(make, clock
 
 @pytest.mark.parametrize(
     "email",
-    ["", "nope", "a@b", "a b@example.com", "a@@example.com", "a@example.com\n", "x" * 250 + "@e.com"],
+    [
+        "",
+        "nope",
+        "a@b",
+        "a b@example.com",
+        "a@@example.com",
+        "a@example.com\n",
+        "x" * 250 + "@e.com",
+    ],
 )
 def test_homepage_bad_emails_are_400_and_not_echoed(make, email):
     app, client = make()
@@ -745,7 +753,9 @@ def test_homepage_form_shares_the_limiter_with_the_report_form(make, clocks):
     r = client.post("/updates", data={"report": rid, "email": "b@example.com"})
     assert r.status_code == 429 and int(r.headers["retry-after"]) >= 1
     clocks.advance(11)
-    assert client.post("/updates", data={"report": rid, "email": "b@example.com"}).status_code == 200
+    assert (
+        client.post("/updates", data={"report": rid, "email": "b@example.com"}).status_code == 200
+    )
     r = client.post("/updates", data={"email": "c@example.com"})
     assert r.status_code == 429 and int(r.headers["retry-after"]) >= 1
     assert app.state.storage.update_count() == 2
@@ -785,7 +795,9 @@ def test_a_present_report_field_that_has_expired_is_404_not_the_homepage_path(ma
     app, client = make()
     rid = make_report(client)
     clocks.advance(TTL_SECONDS)
-    assert client.post("/updates", data={"report": rid, "email": "a@example.com"}).status_code == 404
+    assert (
+        client.post("/updates", data={"report": rid, "email": "a@example.com"}).status_code == 404
+    )
     assert app.state.storage.update_count() == 0
 
 
