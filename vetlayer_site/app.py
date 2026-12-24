@@ -588,7 +588,9 @@ def create_app(
             )
         except ReportTooLarge:
             return no_report(host, url=kept, header_name=name)
-        return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
+        return Response(
+            status_code=303, headers={**PRIVATE_HEADERS, "Location": f"/lint/{report_id}"}
+        )
 
     example_json = json.dumps(example.report.model_dump(), separators=(",", ":"))
     example_markdown = to_markdown(example.report)
