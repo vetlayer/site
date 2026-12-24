@@ -20,13 +20,13 @@ from collections.abc import Sequence
 from vetlayer.render import Report
 
 from vetlayer_site.guards import Target
+from vetlayer_site.lint_child import REPORT_TOO_LARGE
 
 DEFAULT_COMMAND: tuple[str, ...] = (sys.executable, "-I", "-m", "vetlayer_site.lint_child")
 MAX_OUTPUT = 1024 * 1024
 MAX_SENTENCE = 400  # the longest site sentence, with a 200-character host and a port, is 304
 
 TIMEOUT = "The check took too long."
-TOO_MUCH = "The server's answer was too large to check."
 CRASHED = "The check could not be completed."
 BAD_OUTPUT = "The check returned something unexpected."
 BUSY = "The site is busy with other checks. Try again in a minute."
@@ -164,7 +164,7 @@ async def run_lint(
         except TimeoutError:
             failure = RunError(504, TIMEOUT)
         if failure is None and output is None:
-            failure = RunError(502, TOO_MUCH)
+            failure = RunError(502, REPORT_TOO_LARGE)
     finally:  # also on cancellation: no child outlives its run
         _kill_group(proc)
         with contextlib.suppress(Exception):

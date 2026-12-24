@@ -1,0 +1,12 @@
+{#- The email form of the closing band. With `report` (a stored report's id) it is the report form: the id goes along as a hidden field and the host name is what is kept; without it, it is the homepage form. `expires` is the end of the report's time. -#}
+{% macro mail_form(report=None, expires=None) -%}
+<form class="mail" method="post" action="/updates"><label class="lab" for="em">Email me about Vetlayer updates</label>
+<div class="mail-row"><input class="field" id="em" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com">{% if report %}<input type="hidden" name="report" value="{{ report }}">{% endif %}<button class="btn" type="submit">Send me updates</button></div>
+{% if report -%}
+<p>The address is kept with this server's host name and the time you sent it, and nothing else.</p>
+<p>This report is kept for up to 7 days, until {{ expires }} at the latest. Anyone with this link can open it.</p>
+<p>Badges are enabled per host, on request; this report does not change any badge.</p>
+{%- else -%}
+<p>We keep the address and the time you sent it, and nothing else.</p>
+{%- endif %}</form>
+{%- endmacro %}

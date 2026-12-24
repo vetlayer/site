@@ -278,12 +278,7 @@ def test_the_page_uses_the_layout_and_no_inline_style(html):
     assert "style=" not in html
 
 
-# Named exception to "the mockup is the spec": the maintainer changed R2's fires sentence on
-# 2026-12-23 because the linter reports nothing when a server has no writes. design/ is not
-# edited, so the mockup keeps its older sentence; every other part of R2 is still compared.
 R2_FIRES = "Fires when a server has writes and its reads outnumber them three to one or more."
-R2_FIRES_IN_THE_MOCKUP = "Fires when reads outnumber writes three to one or more."
-FIRES_CHANGED_AFTER_THE_MOCKUP = {"R2": (R2_FIRES_IN_THE_MOCKUP, R2_FIRES)}
 
 
 def test_r2_says_it_needs_a_server_that_has_writes(articles):
@@ -334,15 +329,58 @@ def test_the_fourteen_articles_of_the_rules_mockup_match_rules_md():
         assert a["parts"]["rn"] == rule.id
         assert a["parts"]["h3"] == rule.title
         assert a["parts"]["rp"] == rule.principle
-        if rule.id in FIRES_CHANGED_AFTER_THE_MOCKUP:
-            # both sides are held, so the exception ends when the mockup changes
-            assert (a["parts"].get("rf"), rule.fires) == FIRES_CHANGED_AFTER_THE_MOCKUP[rule.id]
-        else:
-            assert a["parts"].get("rf") == rule.fires, rule.id
+        assert a["parts"].get("rf") == rule.fires, rule.id
         assert [t.lower() for _, t in a["chips"][: len(rule.severities)]] == list(rule.severities)
         if rule.checked_from == "a tool list":
             assert a["parts"]["dt"].endswith("On bikeshop"), rule.id
         else:
             assert a["parts"]["dt"].endswith("Checked from"), rule.id
-            expect = "Your playbooks" if rule.checked_from == "your playbooks" else "A recorded session"
+            expect = (
+                "Your playbooks" if rule.checked_from == "your playbooks" else "A recorded session"
+            )
             assert a["dds"][-1] == expect, rule.id
+
+
+def r_findings(rule_id, *tools):
+    from vetlayer.rules import run
+    from vetlayer.surface import Surface
+
+    surface = Surface(server_name="bikeshop", tools=list(tools))
+    return [f for f in run(surface) if f.rule == rule_id]
+
+
+def quiet_tool(name, **extra):
+    return {"name": name, "description": "", "inputSchema": {"type": "object"}, **extra}
+
+
+def test_r9_names_the_three_weak_write_words_of_the_pinned_linter(articles):
+    from vetlayer.rules.words import WEAK_WRITE_WORDS
+
+    text = articles["r9"]["parts"]["rf"]
+    sentence = "A warning when the word that marks it as a write is "
+    assert sentence in text
+    named = re.split(r", | or ", text.split(sentence)[1].rstrip("."))
+    assert set(named) == set(WEAK_WRITE_WORDS) and len(named) == len(WEAK_WRITE_WORDS) == 3
+
+
+def test_r9_is_a_warning_for_a_weak_write_word_and_critical_for_a_plain_one():
+    assert {f.severity for f in r_findings("R9", quiet_tool("run_report"))} == {"warning"}
+    # the first deciding word marks it, whatever comes after
+    assert {f.severity for f in r_findings("R9", quiet_tool("run_delete_tickets"))} == {"warning"}
+    assert {f.severity for f in r_findings("R9", quiet_tool("delete_ticket"))} == {"critical"}
+
+
+def test_r9_lists_critical_and_warning_in_rules_md():
+    from tests.conftest import REAL_CONTENT
+    from vetlayer_site.content import load_rules
+
+    page = load_rules((REAL_CONTENT / "rules.md").read_text())
+    rule = next(r for g in page.groups for r in g.rules if r.id == "R9")
+    assert rule.severities == ("critical", "warning")
+
+
+def test_r11_does_not_fire_for_a_write_declared_idempotent():
+    plain = quiet_tool("delete_ticket")
+    declared = quiet_tool("delete_ticket", annotations={"idempotentHint": True})
+    assert len(r_findings("R11", plain)) == 1
+    assert r_findings("R11", declared) == []

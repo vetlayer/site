@@ -210,9 +210,11 @@ def test_the_command_in_deploy_md_prints_what_the_text_says(tmp_path):
 
 
 DISK_SENTENCE = (
-    "The disk must be at least twice the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, 500 MiB by "
-    "default) with room to spare, because deleting a full store needs about as much again for the "
-    "database's journal, so never raise the cap without the disk."
+    "The disk must be at least three times the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, "
+    "500 MiB by default) with room to spare, because deleting a full store was measured to "
+    "need two to three times the cap for most sizes of report, and just over four times in the "
+    "worst case, for the database and its journal together, so never raise the cap without the "
+    "disk."
 )
 
 
@@ -223,17 +225,18 @@ def test_the_disk_is_2_gb_in_fly_toml_and_in_the_create_command():
     assert _fly()["vm"][0]["memory"] == "1gb"  # memory is a different setting and stays
 
 
-def test_the_disk_is_twice_the_store_cap_with_room_to_spare():
+def test_the_disk_is_three_times_the_store_cap():
     size = _fly()["mounts"][0]["initial_size"]
     assert size.endswith("gb")
     disk = int(size[:-2]) * 1024**3
     cap = int(_fly().get("env", {}).get("VETLAYER_SITE_MAX_STORE_BYTES", DEFAULT_MAX_STORE_BYTES))
     # Deleting a full store needs the database and a journal of the same size. Measured: twice the
-    # cap when every report is as large as allowed, 2.6 to 3 times for ordinary small reports.
+    # cap when every report is as large as allowed, 2.6 to 3 times for ordinary small reports,
+    # 4.16 times when every report is about 2,000 bytes.
     assert disk >= 3 * cap, "raise the disk before the cap"
     create = re.search(r"--size (\d+) ", _read("DEPLOY.md"))
     assert create and int(create.group(1)) * 1024**3 == disk  # the two sizes agree
 
 
-def test_deploy_md_says_the_disk_must_be_twice_the_cap():
+def test_deploy_md_says_the_disk_must_be_three_times_the_cap():
     assert DISK_SENTENCE in _read("DEPLOY.md")

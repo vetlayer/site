@@ -24,7 +24,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R4. Do not ship the same action under two names.** Synonyms split the agent's choice and your metrics.
 
-- When it fires: Fires for two tools with the same verb and object, or near-identical descriptions.
+- When it fires: Fires for two tools with the same verb and object, or with near-identical descriptions unless their names say different actions.
 - Severity: warning
 - Checked from: a tool list
 
@@ -57,8 +57,8 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R9. Every write proposes, then confirms, then executes.** The first call returns a proposal and a single-use token. The second carries the token.
 
-- When it fires: Fires for a write with no confirmation parameter and no propose or confirm tool beside it.
-- Severity: critical
+- When it fires: Fires for a write with no confirmation parameter and no propose or confirm tool beside it. A warning when the word that marks it as a write is run, execute or resolve.
+- Severity: critical, warning
 - Checked from: a tool list
 
 **R10. The agent can never do more than the person behind it.** Per-user OAuth with role-scoped tokens.
@@ -69,7 +69,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R11. Writes are idempotent.** Agents retry and networks drop.
 
-- When it fires: Fires for a write with no idempotency key parameter, so a retried call repeats the write.
+- When it fires: Fires for a write with no idempotency key parameter that is not declared idempotent.
 - Severity: warning
 - Checked from: a tool list
 

@@ -104,8 +104,8 @@ def test_the_email_form_on_a_report(make):
         assert sentence in sentences()
     _, client = make()
     html = client.get(f"/lint/{report_id(lint(client))}").text
-    assert '<label for="vl-email">Email me about Vetlayer updates</label>' in html
-    assert '<button type="submit">Send me updates</button>' in html
+    assert '<label class="lab" for="em">Email me about Vetlayer updates</label>' in html
+    assert '<button class="btn" type="submit">Send me updates</button>' in html
     assert htmllib.escape(wanted[2], quote=False) in html or wanted[2] in html
 
 

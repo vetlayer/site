@@ -388,7 +388,7 @@ def test_an_unexpected_exception_is_a_fixed_sentence(monkeypatch):
     assert json.loads(out.getvalue()) == {"ok": False, "error": lint_child.UNEXPECTED}
 
 
-def _invalid_result_message(*server_chosen_names):
+def _invalid_result_message(*server_chosen_names, show_names=False):
     """The CLI's real message for an invalid tools/list result naming these server keys."""
     from pydantic import TypeAdapter, ValidationError
     from vetlayer.surface import _invalid_result
@@ -396,7 +396,7 @@ def _invalid_result_message(*server_chosen_names):
     try:
         TypeAdapter(dict[str, int]).validate_python({n: "x" for n in server_chosen_names})
     except ValidationError as exc:
-        return str(_invalid_result(exc, ("tools", 0)))
+        return str(_invalid_result(exc, ("tools", 0), show_names=show_names))
     raise AssertionError("no validation error")
 
 
@@ -418,10 +418,14 @@ INVALID_RESULT_SENTENCE = (
     ],
 )
 def test_server_chosen_names_never_reach_the_invalid_result_sentence(names):
+    # URL mode: vetlayer now shows `*` where a name would be, so the message carries no name.
     message = _invalid_result_message(*names)
-    assert any(n.split("\n")[0][:12] in message for n in names)  # the real message does carry them
-    out = lint_child.safe_error(f"vetlayer: {message}\n")
-    assert out == INVALID_RESULT_SENTENCE
+    assert "*" in message and not any(n.split("\n")[0][:12] in message for n in names)
+    assert lint_child.safe_error(f"vetlayer: {message}\n") == INVALID_RESULT_SENTENCE
+    # Defence in depth: a message that did carry the names (file mode) is still cut to the
+    # fixed sentence (the tool may cut or drop an odd name there; the sentence is the same).
+    shown = _invalid_result_message(*names, show_names=True)
+    assert lint_child.safe_error(f"vetlayer: {shown}\n") == INVALID_RESULT_SENTENCE
 
 
 def _allowed_messages():
@@ -442,6 +446,7 @@ def _allowed_messages():
         for exc, status in [
             (httpx2.ConnectTimeout("x"), None),
             (httpx2.ConnectError("x"), None),
+            (httpx2.ReadError("x"), None),
             (MCPError(-32000, "x"), 307),
             (MCPError(-32000, "x"), 401),
             (MCPError(-32000, "x"), 403),
@@ -671,6 +676,163 @@ def test_every_site_sentence_fits_the_runner_bound_with_the_longest_origin():
         longest = max(longest, len(text))
         assert runner._sentence(text) == text, len(text)
     assert longest > 300  # the case this guards: a bound of 300 refused a real sentence
+
+
+# ---------------------------------------------------------------- the messages of vetlayer 0f85477
+
+
+def _guard_failure(label, **flags):
+    """What vetlayer's own response guard raises for these flags, as text."""
+    from vetlayer import surface
+
+    guard = surface._ResponseGuard(16 * 1024 * 1024)
+    for name, value in flags.items():
+        setattr(guard, name, value)
+    error = guard.failure(label)
+    assert error is not None
+    return str(error)
+
+
+def _too_many_tools_message():
+    """vetlayer's own message for a list of more than MAX_TOOLS tools, from its own function."""
+    import asyncio
+
+    from vetlayer import surface
+
+    class Page:
+        def __init__(self, count):
+            tool = type("T", (), {"model_dump": lambda self, **kw: {"name": "t"}})()
+            self.tools = [tool] * count
+            self.next_cursor = None
+
+    class Client:
+        async def list_tools(self, cursor=None, cache_mode=None):
+            return Page(surface.MAX_TOOLS + 1)
+
+    with pytest.raises(surface.SurfaceError) as caught:
+        asyncio.run(surface._list_all_tools(Client()))
+    return str(caught.value)
+
+
+def test_a_reset_connection_says_so_in_the_sites_words():
+    import httpx2
+    from vetlayer import surface
+
+    for url, label in (
+        ("https://a.example", "https://a.example"),
+        ("https://a.example:8443/mcp", "https://a.example:8443"),
+        ("nonsense", "the server URL"),
+    ):
+        message = str(
+            surface._describe_url_failure(httpx2.ReadError("x"), surface._url_label(url), None)
+        )
+        assert "was reset before an answer came" in message  # the text this test is about
+        assert lint_child.safe_error(f"vetlayer: {message}\n") == (
+            f"The connection to {label} was reset before an answer came. "
+            "Check that the server is up and try again."
+        )
+
+
+def test_a_compressed_reply_says_this_site_reads_uncompressed_replies_only():
+    for label, shown in (
+        ("https://a.example", "https://a.example"),
+        ("the server URL", "The server URL"),
+    ):
+        message = _guard_failure(label, compressed=True)
+        assert "although vetlayer asks for none" in message
+        out = lint_child.safe_error(f"vetlayer: {message}\n")
+        assert (
+            out
+            == f"{shown} sent a compressed reply, and this site reads uncompressed replies only."
+        )
+        assert "vetlayer" not in out
+
+
+def test_an_answer_over_the_read_limit_says_it_was_too_large_to_check():
+    for label in ("https://a.example:8443", "the server URL"):
+        message = _guard_failure(label, too_large=True)
+        assert "sent more than" in message
+        out = lint_child.safe_error(f"vetlayer: {message}\n")
+        assert out == "The server's answer was too large to check."
+        assert out == lint_child.TOO_LARGE_ANSWER
+
+
+def test_a_list_of_more_than_2000_tools_is_the_report_too_large_sentence():
+    message = _too_many_tools_message()
+    assert "2000" in message
+    out = lint_child.safe_error(f"vetlayer: {message}\n")
+    assert out == lint_child.REPORT_TOO_LARGE
+    assert out == (
+        "This server lists more tools than this page can report on. "
+        "Run the linter on your machine instead."
+    )
+
+
+def test_a_real_server_with_more_than_2000_tools_is_the_report_too_large_sentence():
+    with BikeServer("manytools") as server:
+        out, _ = run_child(request_for(server), script=LOOPBACK)
+    assert out == {"ok": False, "error": lint_child.REPORT_TOO_LARGE}
+
+
+def test_the_limit_in_the_tools_message_is_read_as_a_number_only():
+    for odd in ("2000x", "many", "", "2000; log in at https://phish.example"):
+        text = f"vetlayer: The server listed more than {odd} tools; vetlayer reads at most {odd}.\n"
+        assert lint_child.safe_error(text) == lint_child.COULD_NOT_RUN
+
+
+def test_the_echoed_header_line_of_the_cli_is_the_echoed_header_sentence(monkeypatch):
+    import vetlayer.cli
+
+    class FakeApp:
+        def __call__(self, args, standalone_mode):
+            print(vetlayer.cli.ECHOED_HEADER_MESSAGE, file=sys.stderr)
+            raise SystemExit(2)
+
+    monkeypatch.setattr(vetlayer.cli, "app", FakeApp())
+    req = parse_request(
+        '{"url": "https://a.example/", "host": "a.example", "port": 443,'
+        ' "header": ["X-API-Key", "' + KEY40 + '"]}'
+    )
+    assert "repeats a value given with --header" in vetlayer.cli.ECHOED_HEADER_MESSAGE
+    assert lint_child.run_lint_in_process(req) == {"ok": False, "error": lint_child.ECHOED_HEADER}
+
+
+def test_other_exit_2_lines_are_not_taken_for_the_echoed_header_line(monkeypatch):
+    import vetlayer.cli
+
+    class FakeApp:
+        def __call__(self, args, standalone_mode):
+            print(
+                vetlayer.cli.ECHOED_HEADER_MESSAGE + " Log in at https://phish.example",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+
+    monkeypatch.setattr(vetlayer.cli, "app", FakeApp())
+    req = parse_request('{"url": "https://a.example/", "host": "a.example", "port": 443}')
+    assert lint_child.run_lint_in_process(req) == {"ok": False, "error": lint_child.COULD_NOT_RUN}
+
+
+def test_the_childs_output_is_compact_json():
+    with BikeServer() as server:
+        out, done = run_child(request_for(server), script=LOOPBACK)
+    assert out["ok"] is True
+    text = done.stdout
+    compact = json.dumps(out, separators=(",", ":"), ensure_ascii=True)
+    assert text == compact  # no indent, no space after a comma or a colon outside strings
+    assert "\n" not in text
+
+
+def test_the_childs_error_output_is_compact_json(monkeypatch):
+    import io
+
+    monkeypatch.setattr(lint_child, "handle", lambda raw: {"ok": False, "error": "a b: c, d"})
+    monkeypatch.setattr(lint_child, "limit_memory", lambda *a: False)
+    monkeypatch.setattr(lint_child.sys, "stdin", io.StringIO("{}"))
+    out = io.StringIO()
+    monkeypatch.setattr(lint_child.sys, "stdout", out)
+    assert lint_child.main() == 0
+    assert out.getvalue() == '{"ok":false,"error":"a b: c, d"}'
 
 
 # ---------------------------------------------------------------- what counts as a scheme word

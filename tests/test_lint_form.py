@@ -475,11 +475,8 @@ def test_a_bad_form_is_the_plain_page(make):
     assert r.status_code == 400 and plain(r)
 
 
-def test_a_server_error_and_a_report_too_large_to_keep_are_the_plain_page(make, monkeypatch):
-    _, client = make(fake("bigname"))
-    r = lint(client)
-    assert r.status_code == 502 and plain(r) and "too large to keep" in r.text
-
+def test_a_server_error_is_the_plain_page(make, monkeypatch):
+    # (A report too large to keep is not a plain page any more: see tests/test_too_large.py.)
     _, client = make()
 
     async def boom(*a, **k):
@@ -911,5 +908,6 @@ def test_a_fixed_refusal_sentence_is_never_swapped_for_the_generic_one_by_a_shor
     r = lint(client, url=f"{URL}/mcp", name="", value="value")
     assert r.status_code == 400
     assert (
-        form_state(r.text)["error"] == "Choose which header the value belongs to, or clear the value."
+        form_state(r.text)["error"]
+        == "Choose which header the value belongs to, or clear the value."
     )

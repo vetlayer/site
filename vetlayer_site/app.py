@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import math
 import mimetypes
 import re
@@ -20,7 +21,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException
-from vetlayer.render import Report, to_html
+from vetlayer.render import Report, report_sections, to_markdown
 
 from vetlayer_site import guards, lint_child
 from vetlayer_site.badge import render_badge, render_not_enabled
@@ -29,10 +30,17 @@ from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
 from vetlayer_site.limiter import SlidingWindowLimiter, client_key
-from vetlayer_site.runner import BUSY, DEFAULT_COMMAND, RunError, RunSlots, run_lint
+from vetlayer_site.runner import (
+    BUSY,
+    DEFAULT_COMMAND,
+    REPORT_TOO_LARGE,
+    RunError,
+    RunSlots,
+    run_lint,
+)
 from vetlayer_site.security import SECURITY_HEADERS, SecurityHeadersMiddleware
 from vetlayer_site.settings import Settings
-from vetlayer_site.storage import ReportTooLarge, Storage, valid_email
+from vetlayer_site.storage import TTL_SECONDS, ReportTooLarge, Storage, StoredReport, valid_email
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -58,7 +66,10 @@ RATE_LIMITED = "You can check one server a minute. Wait {seconds} seconds and tr
 UPDATES_LIMITED = "Please wait {seconds} seconds before sending another address."
 EMAIL_BAD = "Enter an email address such as name@example.com."
 UNEXPECTED = "The server hit an error. Nothing you entered was kept."
-TOO_LARGE_TO_KEEP = "The report is too large to keep, so it was not saved."
+PRIVATE_HEADERS = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"}
+JSON_DOWNLOAD = {"Content-Disposition": 'attachment; filename="vetlayer-report.json"'}
+# The rendered page, in UTF-8 bytes, may not pass this; checked before anything is stored.
+MAX_PAGE_BYTES = 2 * 1024 * 1024
 
 
 URL_SENTENCE = "Enter an address that starts with https:// and names a host."
@@ -72,6 +83,13 @@ URL_SENTENCES = {
 # The command the landing page shows. The package is not on PyPI yet, so it is installed from
 # its repository; once it is, this becomes "uvx vetlayer lint".
 LOCAL_COMMAND = "uvx --from git+https://github.com/vetlayer/vetlayer vetlayer lint"
+# What the "too large" page adds to it: a made-up address, never the visitor's.
+LOCAL_COMMAND_TARGET = "--url https://mcp.example.com/mcp"
+# The command a report page offers for CI: the same made-up address, and the stricter exit code.
+CI_COMMAND = f"{LOCAL_COMMAND} {LOCAL_COMMAND_TARGET} --fail-on warning"
+MONTHS = (
+    "January February March April May June July August September October November December"
+).split()
 
 # The site's own wording for a server that answered 401 or 403 (see lint_child). Strict on
 # purpose: RunError carries no status of the server, so the sentence is all there is to read.
@@ -150,19 +168,6 @@ class FormState:
         if header_open:
             chosen = header_name if header_name in ALLOWED_HEADERS else ALLOWED_HEADERS[0]
         return cls(header_open=header_open, header_name=chosen, **rest)
-
-
-REPORT_HEADER = '<p><a href="/">Vetlayer</a> &middot; <a href="/rules">Design rules</a></p>'
-
-
-def wrap_report(html: str, footer: str = "") -> str:
-    """The renderer's page with our small header after <body> and `footer` before </body>."""
-    # The server's text is escaped, so these tags appear exactly once, ours.
-    if html.count("<body>") != 1 or html.count("</body>") != 1:
-        raise RuntimeError("unexpected report page")
-    return html.replace("<body>", "<body>\n" + REPORT_HEADER, 1).replace(
-        "</body>", footer + "</body>", 1
-    )
 
 
 def make_environment() -> Environment:
@@ -276,7 +281,6 @@ def create_app(
     for rule_id in example.results:
         if rule_id not in on_page:
             raise RulesError(f"{rule_id} is run by the linter, but missing from the rules page")
-    example_html = wrap_report(to_html(example.report))
     posts = load_posts(settings.content_dir / "posts")
     posts_by_slug = {post.slug: post for post in posts}
 
@@ -306,11 +310,71 @@ def create_app(
         )
         return HTMLResponse(html, status_code=status, headers=headers)
 
-    def could_not_lint(host: str, sentence: str, status: int, **state: object) -> HTMLResponse:
+    def could_not_lint(
+        host: str, sentence: str, status: int, *, too_large: bool = False, **state: object
+    ) -> HTMLResponse:
         html = env.get_template("could_not_lint.html").render(
-            host=host, sentence=sentence, form=FormState.build(**state)
+            host=host,
+            sentence=sentence,
+            too_large=too_large,
+            command=f"{LOCAL_COMMAND} {LOCAL_COMMAND_TARGET}",
+            form=FormState.build(**state),
         )
         return HTMLResponse(html, status_code=status)
+
+    def no_report(host: str, headers: dict[str, str] | None = None, **state: object):
+        """The one answer for a report this page cannot show: nothing stored, 502."""
+        response = could_not_lint(host, REPORT_TOO_LARGE, 502, too_large=True, **state)
+        response.headers.update(headers or {})
+        return response
+
+    def plural_tools(n: int) -> str:
+        return f"{n} tool" if n == 1 else f"{n} tools"
+
+    def build_page(
+        report: Report,
+        *,
+        title: str,
+        meta: str,
+        actions: list[tuple[str, str]],
+        current: str | None = None,
+        report_id: str | None = None,
+        expires: str | None = None,
+    ) -> bytes:
+        """The report page as UTF-8 bytes. CPU work: stored pages run it in a worker thread."""
+        sections = report_sections(
+            report, meta=meta, actions=actions, rules_url="/rules", ci_command=CI_COMMAND
+        )
+        html = env.get_template("report.html").render(
+            sections=sections,
+            title=title,
+            current=current,
+            report_id=report_id,
+            expires=expires,
+        )
+        return html.encode("utf-8")
+
+    def render_page(report: Report, host: str, report_id: str, created: int) -> bytes | None:
+        """A stored report's page, or None when it passes MAX_PAGE_BYTES (UTF-8 bytes of the
+        whole page). Runs in a worker thread, never on the event loop."""
+        made = datetime.fromtimestamp(created, UTC)
+        expires = datetime.fromtimestamp(created + TTL_SECONDS, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        meta = (
+            f"{plural_tools(report.summary.tools)} read on {made.day} {MONTHS[made.month - 1]} "
+            f"{made.year}. Unlisted link, kept for up to 7 days."
+        )
+        page = build_page(
+            report,
+            title=f"{host}: Vetlayer lint report",
+            meta=meta,
+            actions=[
+                ("Download JSON", f"/lint/{report_id}/report.json"),
+                ("Copy as Markdown", f"/lint/{report_id}/report.md"),
+            ],
+            report_id=report_id,
+            expires=expires,
+        )
+        return None if len(page) > MAX_PAGE_BYTES else page
 
     def report_gone() -> HTMLResponse:
         html = env.get_template("report_gone.html").render(form=FormState())
@@ -441,6 +505,8 @@ def create_app(
             except RunError as err:
                 host = shown_only_if_clean(target.host, secret) or "that server"
                 sentence = shown_only_if_clean(err.sentence, secret) or lint_child.COULD_NOT_RUN
+                if sentence == REPORT_TOO_LARGE:
+                    return no_report(host, url=kept, header_name=name)
                 return could_not_lint(
                     host,
                     sentence,
@@ -451,25 +517,57 @@ def create_app(
                 )
         finally:
             app.state.slots.release()
+        host = shown_only_if_clean(target.host, secret) or "that server"
+        # The page is built (and its size checked) before anything is stored; the id and the
+        # time are placeholders of the real length, so the size is the page's to within bytes.
+        now = int(wall_clock())
+        placeholder = "A" * 22
+        page = await asyncio.to_thread(render_page, report, target.host, placeholder, now)
+        if page is None:
+            return no_report(host, url=kept, header_name=name)
         try:
             report_id = await db(
                 storage.put, target.host, report.summary.critical, report.model_dump_json()
             )
         except ReportTooLarge:
-            return error_page(502, text=TOO_LARGE_TO_KEEP)
+            return no_report(host, url=kept, header_name=name)
         return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
+
+    example_json = json.dumps(example.report.model_dump(), separators=(",", ":"))
+    example_markdown = to_markdown(example.report)
+    example_page = build_page(
+        example.report,
+        title=f"{example.server}: Vetlayer lint report",
+        meta=(
+            f"{plural_tools(example.tools)}, from a saved list. "
+            "A made-up server, written to break the rules."
+        ),
+        actions=[
+            ("Download JSON", "/example/report.json"),
+            ("Copy as Markdown", "/example/report.md"),
+        ],
+        current="example",
+    )
 
     @app.get("/example")
     async def example_report() -> Response:
         # Rendered at startup from the saved bike shop list: no database, no run, no request data.
-        return HTMLResponse(example_html)
+        return HTMLResponse(example_page)
 
-    @app.get("/lint/{report_id}")
-    async def lint_report(report_id: str) -> Response:
+    @app.get("/example/report.json")
+    async def example_report_json() -> Response:
+        return Response(example_json, media_type="application/json", headers=JSON_DOWNLOAD)
+
+    @app.get("/example/report.md")
+    async def example_report_markdown() -> Response:
+        return Response(example_markdown, media_type="text/plain; charset=utf-8")
+
+    async def stored_report(report_id: str) -> tuple[StoredReport, Report]:
+        """The stored report and its model; the report-gone 404 for an unknown, malformed,
+        expired or unreadable one (an unreadable one is deleted)."""
         stored = await db(storage.get, report_id)
         if stored is None:
             raise HTTPException(status_code=404)
-        report: Report | None
         try:
             report = Report.model_validate_json(stored.report_json)
         except ValueError:
@@ -477,13 +575,31 @@ def create_app(
         if report is None:  # stored by an older pin and no longer valid: gone, not an error
             await db(storage.delete, stored.id)
             raise HTTPException(status_code=404)
-        expires = datetime.fromtimestamp(stored.expires, UTC).strftime("%Y-%m-%d %H:%M UTC")
-        footer = env.get_template("report_footer.html").render(expires=expires, report_id=stored.id)
-        html = wrap_report(to_html(report), footer)
-        return HTMLResponse(
-            html,
-            headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store"},
+        return stored, report
+
+    @app.get("/lint/{report_id}")
+    async def lint_report(report_id: str) -> Response:
+        stored, report = await stored_report(report_id)
+        page = await asyncio.to_thread(render_page, report, stored.host, stored.id, stored.created)
+        if page is None:  # stored under an older limit: kept, but not shown
+            return no_report(stored.host, PRIVATE_HEADERS)
+        return HTMLResponse(page, headers=PRIVATE_HEADERS)
+
+    @app.get("/lint/{report_id}/report.json")
+    async def lint_report_json(report_id: str) -> Response:
+        _, report = await stored_report(report_id)
+        body = await asyncio.to_thread(
+            lambda: json.dumps(report.model_dump(), separators=(",", ":"))
         )
+        return Response(
+            body, media_type="application/json", headers={**PRIVATE_HEADERS, **JSON_DOWNLOAD}
+        )
+
+    @app.get("/lint/{report_id}/report.md")
+    async def lint_report_markdown(report_id: str) -> Response:
+        _, report = await stored_report(report_id)
+        body = await asyncio.to_thread(to_markdown, report)
+        return Response(body, media_type="text/plain; charset=utf-8", headers=PRIVATE_HEADERS)
 
     @app.api_route("/badge/{name}", methods=["GET", "HEAD"])
     async def badge(name: str) -> Response:

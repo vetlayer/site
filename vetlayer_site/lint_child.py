@@ -37,6 +37,12 @@ BAD_REQUEST = "The check could not be started."
 UNEXPECTED = "The check failed unexpectedly."
 COULD_NOT_RUN = "The check could not be run."
 ECHOED_HEADER = "The report contains part of the header value, so it was not kept."
+# One sentence for every way a report is too large for this site; the runner and the app use it.
+REPORT_TOO_LARGE = (
+    "This server lists more tools than this page can report on. "
+    "Run the linter on your machine instead."
+)
+TOO_LARGE_ANSWER = "The server's answer was too large to check."
 BLOCKED_CONNECTION = "blocked"  # the OSError text; the CLI never shows it
 
 
@@ -298,6 +304,7 @@ _LABEL = rf"(?:the server URL|{_ORIGIN})"
 _START = rf"(?:The server URL|{_ORIGIN})"
 _STATUS = r"[0-9]{3}"
 _SECONDS = r"[0-9.]{1,8}"
+_MIB = r"[0-9.]{1,8} MiB"
 _STREAMABLE = "check that it speaks MCP over streamable HTTP, or raise the timeout."
 
 
@@ -346,6 +353,26 @@ _SITE_WORDING = (
         rf"Could not connect to (?P<label>{_LABEL}); "
         r"check the URL and that the server is reachable\.",
         "Could not connect to {label}. Check the address and that the server is reachable.",
+    ),
+    _site(
+        rf"The connection to (?P<label>{_LABEL}) was reset before an answer came; "
+        r"check that the server is up and try again\.",
+        "The connection to {label} was reset before an answer came. "
+        "Check that the server is up and try again.",
+    ),
+    _site(
+        rf"(?P<label>{_START}) sent a compressed reply although vetlayer asks for none; "
+        r"vetlayer reads uncompressed replies only\.",
+        "{label} sent a compressed reply, and this site reads uncompressed replies only.",
+    ),
+    _site(
+        rf"{_START} sent more than {_MIB} in all; vetlayer reads at most {_MIB} from a server\.",
+        TOO_LARGE_ANSWER,
+    ),
+    _site(
+        r"The server listed more than (?P<limit>[0-9]{1,6}) tools; "
+        r"vetlayer reads at most (?P=limit)\.",
+        REPORT_TOO_LARGE,
     ),
     _site(
         rf"(?P<label>{_START}) redirected to a different address; "
@@ -413,7 +440,10 @@ def safe_error(stderr: str) -> str:
 
 
 def run_lint_in_process(request: _Request) -> dict[str, Any]:
-    from vetlayer.cli import app  # imported late: after the memory limit and the connect guard
+    from vetlayer.cli import (
+        ECHOED_HEADER_MESSAGE,
+        app,
+    )  # imported late: after the memory limit and the connect guard
 
     args = ["lint", "--url", request.url, "--timeout", f"{request.timeout_s:g}", "--format", "json"]
     if request.header is not None:
@@ -432,6 +462,8 @@ def run_lint_in_process(request: _Request) -> dict[str, Any]:
         if request.header is not None and echoes_header_value(report, request.header[1]):
             return {"ok": False, "error": ECHOED_HEADER}
         return {"ok": True, "report": report}
+    if code == 2 and err.getvalue().strip() == ECHOED_HEADER_MESSAGE:
+        return {"ok": False, "error": ECHOED_HEADER}  # the CLI found the value in the reply
     error = safe_error(err.getvalue()) if code == 2 else COULD_NOT_RUN
     if request.header is not None and error_repeats_header(error, request.header[1]):
         error = COULD_NOT_RUN
@@ -463,7 +495,7 @@ def main() -> int:
             result = handle(raw)
         except Exception:  # never print what it said
             result = {"ok": False, "error": UNEXPECTED}
-    stdout.write(json.dumps(result, ensure_ascii=True))
+    stdout.write(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
     stdout.flush()
     return 0
 

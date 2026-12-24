@@ -2,6 +2,7 @@
 {% from "_lint_form.html" import lint_form %}
 {% from "_signs.html" import chip %}
 {% from "_rulecols.html" import rulecols %}
+{% from "_mail.html" import mail_form %}
 {% block title %}Vetlayer: lint an MCP server{% endblock %}
 {% block content %}
 {%- set card = example.card -%}
@@ -13,7 +14,7 @@
 <section class="sec"><div class="wrap">
 <div class="sec-head"><h2 class="h2">What comes back</h2><p class="sub">One report, at a link you can forward. This one is {{ example.server }}, a made-up server with {{ number_word(example.tools) }} {{ "tool" if example.tools == 1 else "tools" }}, written to break the rules.</p></div>
 <div class="back">
-<div class="start"><p class="k">Where to start</p><p class="big">{% if example.r9_tools %}{{ number_word(example.r9_tools) | capitalize }} of {{ example.server }}’s {{ number_word(example.tools) }} {{ "tool" if example.tools == 1 else "tools" }} {{ "writes" if example.r9_tools == 1 else "write" }} without asking a person.{% else %}Nothing to fix. Every rule that reads a tool list came back clean.{% endif %}</p>
+<div class="start"><p class="k">Where to start</p><p class="big">{% if example.r9_sentence %}{{ example.r9_sentence }}{% else %}Nothing to fix. Every rule that reads a tool list came back clean.{% endif %}</p>
 <dl class="stats"><div><dt>Tools</dt><dd>{{ example.tools }}</dd></div><div><dt>Critical</dt><dd>{{ example.critical }}</dd></div><div><dt>Warnings</dt><dd>{{ example.warning }}</dd></div></dl>
 <a class="more" href="/example">Open the bike shop report</a></div>
 {% if card -%}
@@ -69,8 +70,6 @@
 <div><h2 class="h2">What we found on real servers</h2>
 <p class="sub">We linted three real public servers, with 11, 47 and 139 tools. Every one had at least one critical finding. On the largest, 93 of the 139 tools look like writes with no step where a person confirms.</p>
 <p class="sub">In January we lint every public server in the MCP registry and publish the numbers, dated and reproducible. A vendor gets its own report before anything names it.</p></div>
-<form class="mail" method="post" action="/updates"><label class="lab" for="em">Email me about Vetlayer updates</label>
-<div class="mail-row"><input class="field" id="em" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"><button class="btn" type="submit">Send me updates</button></div>
-<p>We keep the address and the time you sent it, and nothing else.</p></form>
+{{ mail_form() }}
 </div></section>
 {% endblock %}

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from vetlayer.render import Report, build_report
 from vetlayer.rules import RULES, run
+from vetlayer.summary import WORDING
 from vetlayer.surface import Surface, load_file
 
 EXAMPLE_FILE = Path(__file__).resolve().parent / "example_data" / "bikeshop.json"
@@ -23,10 +24,9 @@ def number_word(n: int) -> str:
     return WORDS[n - 1] if 1 <= n <= 9 else str(n)
 
 
-def fix_sentence(message: str) -> str:
-    """The part of a finding's message after the first ": ", as a sentence."""
-    _, sep, fix = message.partition(": ")
-    text = (fix if sep else message).strip()
+def fix_sentence(fix: str) -> str:
+    """A finding's `fix` field as a sentence: a capital first letter and a full stop."""
+    text = fix.strip()
     text = text[:1].upper() + text[1:]
     return text if text.endswith(".") else text + "."
 
@@ -57,6 +57,7 @@ class Example:
     critical: int
     warning: int
     r9_tools: int  # distinct tools with an R9 finding
+    r9_sentence: str | None  # the tool's own R9 lead for this report; None with no R9 finding
     results: dict[str, RuleResult]  # rule id -> result, for each rule the linter ran
     card: Card | None
 
@@ -96,9 +97,21 @@ def _card(surface: Surface, report: Report) -> Card | None:
             description=tool.description,
             parameters=tuple(str(name) for name in declared),
             required=tuple(str(name) for name in required),
-            fix=fix_sentence(found.message),
+            fix=fix_sentence(found.fix),
         )
     return None
+
+
+def _r9_sentence(server: str, tools: int, k: int) -> str | None:
+    """The tool's own wording for "k of the server's tools look like writes with no confirmation
+    step" (`WORDING["R9"]` of vetlayer.summary, in its three forms)."""
+    if not k:
+        return None
+    row = WORDING[CARD_RULE]
+    if tools == 1:
+        return row.lead_only.format(S=server[:1].upper() + server[1:])
+    template = row.lead_one if k == 1 else row.lead
+    return template.format(K=number_word(k).capitalize(), s=server, N=number_word(tools))
 
 
 def load_example(path: Path = EXAMPLE_FILE) -> Example:
@@ -108,13 +121,15 @@ def load_example(path: Path = EXAMPLE_FILE) -> Example:
         rule.id: _result(rule.id, [f for f in report.findings if f.rule == rule.id])
         for rule in RULES
     }
+    r9_tools = len({f.tool for f in report.findings if f.rule == CARD_RULE and f.tool})
     return Example(
         report=report,
         server=report.server or "",
         tools=report.summary.tools,
         critical=report.summary.critical,
         warning=report.summary.warning,
-        r9_tools=len({f.tool for f in report.findings if f.rule == CARD_RULE and f.tool}),
+        r9_tools=r9_tools,
+        r9_sentence=_r9_sentence(report.server or "", report.summary.tools, r9_tools),
         results=results,
         card=_card(surface, report),
     )
