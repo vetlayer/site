@@ -17,6 +17,10 @@ The site serves one small script of its own, `vetlayer_site/static/site.js`. It 
 
 Every page carries a title, a description and an image for the preview a link shows when it is shared: `description`, `og:*` and `twitter:card` tags in `base.html`, with one picture, `vetlayer_site/static/preview.png` (1200 by 630, made from `design/preview.html`, see `design/README.md`). The absolute base of the picture and of `og:url` is one constant, `SITE_URL` in `app.py`, never the request's Host header, and `og:url` is given only on the home page, `/rules`, `/example` and `/posts`. A post's description is its first paragraph as plain text, cut at a word end within 200 characters. A stored report's tags say only that it is a Vetlayer lint report whose link is unlisted: nothing from the server, no host and no id. Error, gone, could-not-lint and thanks pages give the site name and the home page's description, and nothing from the request.
 
+## Unlisted reports
+
+"Unlisted" means the site gives a crawler no way to a visitor's report: its page and downloads are marked `noindex, nofollow` in a header, and the page in a `robots` meta tag as well (also when the link is gone or errors), no page of the site links to a report, and every response says `Referrer-Policy: no-referrer`, so the id does not travel to another site. It does not mean private: anyone who has the link can open the report until it expires after 7 days. There is no `robots.txt` on purpose: a crawler that is kept out of `/lint/` never reads the `noindex`, and could still list the bare address of a report whose link someone posted in public. The server's access log is off, so the id is not written to a log either.
+
 ## Fonts
 
 The pages use Atkinson Hyperlegible Next (400, 500, 700 and 800) and Atkinson Hyperlegible Mono (400 and 600), served from `vetlayer_site/static/fonts/` as woff2 files, with `font-display: swap` and system fonts as the fallback. They come from the npm `@fontsource` packages for those two families (version 5.3.1), the Latin subset, and are under the SIL Open Font License 1.1. Each family's license text sits beside its files, and both are named in `NOTICE`.

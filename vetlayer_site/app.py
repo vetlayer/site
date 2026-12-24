@@ -38,7 +38,7 @@ from vetlayer_site.runner import (
     RunSlots,
     run_lint,
 )
-from vetlayer_site.security import SECURITY_HEADERS, SecurityHeadersMiddleware
+from vetlayer_site.security import SecurityHeadersMiddleware, with_security_headers
 from vetlayer_site.settings import Settings
 from vetlayer_site.storage import TTL_SECONDS, ReportTooLarge, Storage, StoredReport, valid_email
 
@@ -453,7 +453,7 @@ def create_app(
     async def server_error(request: Request, exc: Exception) -> Response:
         # Starlette runs this handler outside user middleware, so add the headers here too.
         response = error_page(500)
-        for name, value in SECURITY_HEADERS:
+        for name, value in with_security_headers([], request.url.path):
             response.headers[name.decode()] = value.decode()
         return response
 
@@ -583,7 +583,9 @@ def create_app(
             )
         except ReportTooLarge:
             return no_report(host, url=kept, header_name=name)
-        return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
+        return Response(
+            status_code=303, headers={**PRIVATE_HEADERS, "Location": f"/lint/{report_id}"}
+        )
 
     example_json = json.dumps(example.report.model_dump(), separators=(",", ":"))
     example_markdown = to_markdown(example.report)
