@@ -57,7 +57,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R9. Every write proposes, then confirms, then executes.** The first call returns a proposal and a single-use token. The second carries the token.
 
-- When it fires: Fires for a write with no confirmation parameter and no propose or confirm tool beside it. A warning when the only sign of a write is the word run, execute or resolve.
+- When it fires: Fires for a write with no confirmation parameter and no propose or confirm tool beside it. A warning when the word that marks it as a write is run, execute or resolve.
 - Severity: critical, warning
 - Checked from: a tool list
 

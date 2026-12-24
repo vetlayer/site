@@ -9,9 +9,12 @@ Refusals first: every case is checked the same way.
 
 # ruff: noqa: F811  (the fixtures are imported from test_lint_routes and used by name)
 
+import asyncio
 import html as htmllib
+import json
 import re
-import threading
+
+import pytest
 
 from tests.test_app import assert_security_headers
 from tests.test_lint_form import form_state, no_secret, saying
@@ -129,6 +132,18 @@ def test_the_page_limit_counts_utf8_bytes_of_the_whole_page(make, monkeypatch):
     assert lint(client).status_code == 502
 
 
+def test_the_page_limit_counts_bytes_not_characters(make, monkeypatch):
+    app, client = make()
+    rid = report_id(lint(client))
+    stored = json.loads(app.state.storage.get(rid).report_json)
+    stored["server"] = "Fahrradgesch\u00e4ft"
+    wide = app.state.storage.put("shop.example", 0, json.dumps(stored))
+    page = client.get(f"/lint/{wide}")
+    assert page.status_code == 200 and len(page.text) < len(page.content)
+    monkeypatch.setattr(app_module, "MAX_PAGE_BYTES", len(page.text))
+    assert client.get(f"/lint/{wide}").status_code == 502
+
+
 def test_a_stored_report_whose_page_has_become_too_large_gets_the_too_large_page(make, monkeypatch):
     app, client = make()
     rid = report_id(lint(client))
@@ -181,9 +196,26 @@ def test_the_command_never_holds_the_visitors_address_or_header(make):
         app.state.lint_limiter._hits.clear()
 
 
-def test_the_header_value_in_the_host_is_not_shown(make):
+FOUR_WAYS = {
+    "child-output": fake("huge"),
+    "stored-cap": fake("bigname"),
+    "page-limit": None,  # an ordinary report, with the page limit lowered
+    "two-thousand-tools": saying(SENTENCE),
+}
+
+
+@pytest.fixture(params=list(FOUR_WAYS))
+def too_large(request, make, monkeypatch):
+    command = FOUR_WAYS[request.param]
+    if command is None:
+        monkeypatch.setattr(app_module, "MAX_PAGE_BYTES", 1000)
+        return make()
+    return make(command)
+
+
+def test_the_header_value_in_the_host_is_not_shown(too_large):
     # The host is replaced by "that server" when it holds the header value, as for any failure.
-    _, client = make(fake("huge"))
+    _, client = too_large
     r = lint(
         client,
         url=f"https://{HEADER_MARKER}.example/mcp",
@@ -195,19 +227,46 @@ def test_the_header_value_in_the_host_is_not_shown(make):
     assert form_state(r.text)["url"].get("value") is None
 
 
+@pytest.mark.parametrize("encode", [str, lambda v: "".join(f"%{ord(c):02x}" for c in v)])
+def test_the_header_value_in_the_path_is_not_written_back(too_large, encode):
+    _, client = too_large
+    typed = f"{URL}/{encode(HEADER_MARKER)}"
+    r = lint(client, url=typed, name="Authorization", value=HEADER_MARKER)
+    assert r.status_code == 502 and is_no_report(r.text)
+    no_secret(r.text)
+    assert typed not in r.text and encode(HEADER_MARKER) not in r.text
+    assert form_state(r.text)["url"].get("value") is None
+
+
 # ---------------------------------------------------------------- rendering is off the loop
 
 
-def test_the_page_is_rendered_in_a_worker_thread_on_post_and_on_get(make, monkeypatch):
+def on_the_event_loop() -> bool:
+    """True in the event loop's own thread. TestClient runs the loop outside the main thread, so
+    comparing threads would prove nothing."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_the_page_and_the_markdown_are_made_off_the_event_loop(make, monkeypatch):
     seen = []
-    real = app_module.report_sections
 
-    def spy(report, **kw):
-        seen.append(threading.current_thread() is not threading.main_thread())
-        return real(report, **kw)
+    def spy_on(name):
+        real = getattr(app_module, name)
 
-    _, client = make()  # the example page is built here, at startup, on the main thread
-    monkeypatch.setattr(app_module, "report_sections", spy)
+        def spy(report, **kw):
+            seen.append((name, on_the_event_loop()))
+            return real(report, **kw)
+
+        monkeypatch.setattr(app_module, name, spy)
+
+    _, client = make()  # the example is built here, at startup
+    spy_on("report_sections")
+    spy_on("to_markdown")
     rid = report_id(lint(client))
     assert client.get(f"/lint/{rid}").status_code == 200
-    assert seen == [True, True]
+    assert client.get(f"/lint/{rid}/report.md").status_code == 200
+    assert seen == [("report_sections", False), ("report_sections", False), ("to_markdown", False)]

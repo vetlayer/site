@@ -357,7 +357,7 @@ def test_r9_names_the_three_weak_write_words_of_the_pinned_linter(articles):
     from vetlayer.rules.words import WEAK_WRITE_WORDS
 
     text = articles["r9"]["parts"]["rf"]
-    sentence = "A warning when the only sign of a write is the word "
+    sentence = "A warning when the word that marks it as a write is "
     assert sentence in text
     named = re.split(r", | or ", text.split(sentence)[1].rstrip("."))
     assert set(named) == set(WEAK_WRITE_WORDS) and len(named) == len(WEAK_WRITE_WORDS) == 3
@@ -365,6 +365,8 @@ def test_r9_names_the_three_weak_write_words_of_the_pinned_linter(articles):
 
 def test_r9_is_a_warning_for_a_weak_write_word_and_critical_for_a_plain_one():
     assert {f.severity for f in r_findings("R9", quiet_tool("run_report"))} == {"warning"}
+    # the first deciding word marks it, whatever comes after
+    assert {f.severity for f in r_findings("R9", quiet_tool("run_delete_tickets"))} == {"warning"}
     assert {f.severity for f in r_findings("R9", quiet_tool("delete_ticket"))} == {"critical"}
 
 

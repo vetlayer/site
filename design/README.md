@@ -72,8 +72,8 @@ session".
 **A tile's result.** The worst severity among that rule's findings. A rule with only info
 findings gets the info sign on a plain tile. A rule that ran and found nothing is clean. R8,
 R10, R12, R13 and R14 are "needs a session" until they can run from what the report was given
-(R13: "Needs your playbooks"). R9 is a warning when the only sign of a write is the word run,
-execute or resolve, so a rule's tile can be critical, a warning or info, whatever the rule.
+(R13: "Needs your playbooks"). R9 is a warning when the word that marks a tool as a write is
+run, execute or resolve, so a rule's tile can be critical, a warning or info, whatever the rule.
 
 **Where to start.** Up to three steps. Rules with critical findings come first, then rules with
 warnings. Within a severity, a rule about the whole surface comes first, then the rule that
