@@ -274,6 +274,7 @@ a.btn.ghost { display: inline-block; border: 1.5px solid var(--line2); border-ra
 .ways thead :is(th, td) { font-size: 20px; font-weight: 700; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
 .ways tbody th { width: 150px; font-size: 14.5px; font-weight: 700; color: var(--soft); }
 .ways td { width: 44%; }
+.ways thead td { width: auto; }
 
 /* command block and its options */
 .local { margin-top: 56px; }

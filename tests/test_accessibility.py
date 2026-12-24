@@ -1,12 +1,18 @@
 """An automated accessibility check of every page, on the served HTML, with the standard
-library's HTMLParser. Contrast and the focus ring are in test_design.py and are not repeated."""
+library's HTMLParser. Contrast and the focus ring are in test_design.py and are not repeated.
+
+What a check cannot see: an error message is recognised by the class `err` (the site's form error)
+or by a live role; an error sentence written in a paragraph with some other class is not found
+and is not checked. Names are worked out from the markup alone (no CSS), so text hidden with a
+stylesheet rule counts as visible here; only `hidden` and `aria-hidden` are understood."""
 
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
-from tests.all_pages import Served, build_all
+from tests.all_pages import PAGE_NAMES, RENDERED, Served, build_all
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"}
 
@@ -25,14 +31,19 @@ ROLES_ALLOWED = {"list", "listitem", "radiogroup", "alert"}
 
 # (check, page name) -> the reason a page may fail that check. A fault in the pinned linter's own
 # markup goes here and nowhere else is silenced.
+_LINTER_PROBLEMS = {
+    "a th has no scope: 'Tool'",
+    "a th has no scope: 'As served'",
+    "a th has no scope: 'What the linter saw'",
+}
 _LINTER_TH = (
     "the tool table inside report_sections() of the pinned linter writes <th> with no scope "
     "(vetlayer/render.py); the site cannot change it without changing the linter's markup"
 )
-EXCEPTIONS: dict[tuple[str, str], str] = {
-    ("table-headers", "example"): _LINTER_TH,
-    ("table-headers", "report-bikeshop"): _LINTER_TH,
-    ("table-headers", "report-hostile"): _LINTER_TH,
+EXCEPTIONS: dict[tuple[str, str], tuple[str, set[str]]] = {
+    ("table-headers", "example"): (_LINTER_TH, _LINTER_PROBLEMS),
+    ("table-headers", "report-bikeshop"): (_LINTER_TH, _LINTER_PROBLEMS),
+    ("table-headers", "report-hostile"): (_LINTER_TH, _LINTER_PROBLEMS),
 }
 
 
@@ -61,7 +72,7 @@ class El:
         for part in self.text:
             if isinstance(part, str):
                 out.append(part)
-            elif part.attrs.get("aria-hidden") == "true":
+            elif part.attrs.get("aria-hidden") == "true" or "hidden" in part.attrs:
                 continue
             elif part.tag == "img":
                 out.append(part.attrs.get("alt") or "")
@@ -202,7 +213,14 @@ def root_ids(root):
 
 def check_forms(root):
     out = []
-    labels_for = {l.attrs["for"] for l in find(root, "label") if "for" in l.attrs and l.name_text()}  # noqa: E741
+    labels_for = {
+        lab.attrs["for"]
+        for lab in find(root, "label")
+        if "for" in lab.attrs
+        and lab.name_text()
+        and getattr(root_ids(root).get(lab.attrs["for"]), "tag", "")
+        in {"input", "select", "textarea"}
+    }
     controls = [e for e in root.walk() if e.tag in {"input", "select", "textarea"}]
     for e in controls:
         kind = e.attrs.get("type", "text").lower()
@@ -214,15 +232,35 @@ def check_forms(root):
         if e.tag == "input" and e.attrs.get("type") == "radio":
             for a in e.ancestors():
                 if a.tag == "fieldset" and any(
-                    c.tag == "legend" and c.name_text() for c in a.children
+                    c.tag == "legend" and not c.hidden() and c.name_text() for c in a.children
                 ):
                     break
                 if a.attrs.get("role") == "radiogroup" and (
-                    a.attrs.get("aria-label", "").strip() or a.attrs.get("aria-labelledby")
+                    a.attrs.get("aria-label", "").strip()
+                    or any(
+                        (t := root_ids(root).get(i)) is not None
+                        and not t.hidden()
+                        and t.name_text()
+                        for i in a.attrs.get("aria-labelledby", "").split()
+                    )
                 ):
                     break
             else:
                 out.append(f"radio {e.attrs.get('name')!r} is in no named group")
+    for lab in find(root, "label"):
+        target = root_ids(root).get(lab.attrs.get("for", ""))
+        if "for" in lab.attrs and target is not None:
+            kind = target.attrs.get("type", "text").lower()
+            if target.tag not in {
+                "input",
+                "select",
+                "textarea",
+                "button",
+                "meter",
+                "output",
+                "progress",
+            } or (target.tag == "input" and kind == "hidden"):
+                out.append(f"a label's for names a <{target.tag}>, which is not a field")
     for e in root.walk():
         if "err" in e.attrs.get("class", "").split():
             ids = {i for c in root.walk() for i in c.attrs.get("aria-describedby", "").split()}
@@ -232,6 +270,18 @@ def check_forms(root):
         if e.attrs.get("aria-invalid") == "true" and not e.attrs.get("aria-describedby"):
             out.append("an invalid field names no message")
     return out
+
+
+def is_interactive(e) -> bool:
+    if e.tag == "a":
+        return "href" in e.attrs
+    if e.tag == "input":
+        return e.attrs.get("type", "text").lower() != "hidden"
+    if e.tag in {"button", "select", "textarea", "summary"}:
+        return True
+    return e.attrs.get("tabindex", "").lstrip("-").isdigit() and not e.attrs["tabindex"].startswith(
+        "-"
+    )
 
 
 def check_names(root):
@@ -250,6 +300,27 @@ def check_names(root):
             )
             if not named:
                 out.append(f"a <{e.tag} href={e.attrs.get('href')!r}> has no name")
+        if e.tag == "nav" and not (
+            e.attrs.get("aria-label", "").strip()
+            or any(
+                (t := root_ids(root).get(i)) is not None and t.name_text()
+                for i in e.attrs.get("aria-labelledby", "").split()
+            )
+        ):
+            out.append("a nav has no name")
+        if e.tag in {"iframe", "frame"} and not e.attrs.get("title", "").strip():
+            out.append("an iframe has no title")
+        if is_interactive(e):
+            if (
+                e.hidden()
+                and not e.attrs.get("tabindex", "").startswith("-")
+                and "disabled" not in e.attrs
+            ):
+                out.append(f"a focusable <{e.tag}> sits inside aria-hidden or hidden")
+            for a in e.ancestors():
+                if is_interactive(a) and a.tag != "details":
+                    out.append(f"a <{e.tag}> sits inside a <{a.tag}>")
+                    break
         if e.tag == "img" and "alt" not in e.attrs:
             out.append("an img has no alt")
         if e.tag == "svg" and not e.hidden():
@@ -349,34 +420,32 @@ def pages(tmp_path_factory) -> dict[str, Served]:
     return build_all(tmp_path_factory.mktemp("pages"))
 
 
-def test_the_page_list_is_every_kind_of_page(pages):
-    assert set(pages) == {
-        "home", "home-refused", "rules", "example", "posts", "post", "report-clean",
-        "report-hostile", "report-bikeshop", "report-gone", "thanks", "email-refused", "404",
-        "405", "could-not-lint", "no-report", "500",
-    }  # fmt: skip
+TEMPLATES = sorted(
+    p.name
+    for p in (Path(__file__).resolve().parent.parent / "vetlayer_site" / "templates").glob("*.html")
+)
+
+
+def test_the_page_list_reaches_every_template(pages):
+    """A template that is added and that no page in the list renders is a page nobody checks."""
+    assert set(pages) == set(PAGE_NAMES)
+    assert set(TEMPLATES) <= RENDERED, sorted(set(TEMPLATES) - RENDERED)
 
 
 @pytest.mark.parametrize("check", sorted(CHECKS))
-@pytest.mark.parametrize(
-    "name",
-    [
-        "home", "home-refused", "rules", "example", "posts", "post", "report-clean",
-        "report-hostile", "report-bikeshop", "report-gone", "thanks", "email-refused", "404",
-        "405", "could-not-lint", "no-report", "500",
-    ],
-)  # fmt: skip
+@pytest.mark.parametrize("name", PAGE_NAMES)
 def test_every_page_passes_every_check(pages, name, check):
-    problems = CHECKS[check](tree(pages[name].html))
+    problems = set(CHECKS[check](tree(pages[name].html)))
     if (check, name) in EXCEPTIONS:
-        assert EXCEPTIONS[(check, name)] and problems, "an exception that no longer fires"
+        reason, exact = EXCEPTIONS[(check, name)]
+        assert problems == exact, "the exception covers exactly these problems and no others"
         return
-    assert not problems, "\n".join(sorted(set(problems)))
+    assert not problems, "\n".join(sorted(problems))
 
 
 def test_each_exception_has_a_reason_and_names_a_real_page(pages):
-    for (check, name), reason in EXCEPTIONS.items():
-        assert check in CHECKS and name in pages and len(reason) > 20
+    for (check, name), (reason, exact) in EXCEPTIONS.items():
+        assert check in CHECKS and name in pages and len(reason) > 20 and exact
 
 
 # ---------------------------------------------------------------- each check must see a broken page
@@ -408,6 +477,16 @@ BROKEN = {
         GOOD.replace("<ul>", '<input type="radio" name="r"><ul>'),
         GOOD.replace("<ul>", '<p class="err">Bad</p><ul>'),
         GOOD.replace('<input id="a">', '<input id="a" aria-invalid="true">'),
+        GOOD.replace(
+            "<ul>",
+            '<fieldset><legend hidden>G</legend><input type="radio" aria-label="x"></fieldset><ul>',
+        ),
+        GOOD.replace(
+            "<ul>",
+            '<div role="radiogroup" aria-labelledby="e"><input type="radio" aria-label="x"></div>'
+            '<span id="e"></span><ul>',
+        ),
+        GOOD.replace("<ul>", '<div id="d"></div><label for="d">x</label><ul>'),
     ],
     "names": [
         GOOD.replace("<ul>", '<a href="/x"></a><ul>'),
@@ -415,6 +494,11 @@ BROKEN = {
         GOOD.replace("<ul>", '<img src="/x.png"><ul>'),
         GOOD.replace("<ul>", '<svg viewBox="0 0 1 1"><rect/></svg><ul>'),
         GOOD.replace("<ul>", '<a href="/x"><svg aria-hidden="true"></svg></a><ul>'),
+        GOOD.replace("<ul>", '<a href="/x"><span hidden>Go</span></a><ul>'),
+        GOOD.replace("<ul>", '<div aria-hidden="true"><a href="/x">Go</a></div><ul>'),
+        GOOD.replace("<ul>", '<button><a href="/x">Go</a></button><ul>'),
+        GOOD.replace("<ul>", '<nav><a href="/">Home</a></nav><ul>'),
+        GOOD.replace("<ul>", '<iframe src="/x"></iframe><ul>'),
     ],
     "table-headers": [
         GOOD.replace("<ul>", "<table><tr><td>1</td></tr></table><ul>"),

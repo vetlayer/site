@@ -30,14 +30,16 @@ ALLOWED = {
 
 # Per file, raw bytes (measured: css 32 470, js 4 549, favicon 275, each font 10 to 12.7 kB).
 FILE_BUDGET = {
-    "/static/site.css": 37_500,  # 15 percent of room for the print rules of the next step
+    "/static/site.css": 41_000,  # measured at the tip of launch/print (about 35 600) plus 15 percent
     "/static/site.js": 5_200,  # it does two small things; 15 percent
     "/static/favicon.svg": 320,  # the two bars on a square
 }
 FONT_BUDGET_EACH = 14_500  # the largest of the six is 12 732 bytes; 14 percent
 MAX_FONT_FILES = {"next": 4, "mono": 2}
 # Everything a first visit fetches besides the page: the three files and all six fonts.
-FIRST_VISIT_RAW = 165_000  # the largest page measured is 143 097; 15 percent
+FIRST_VISIT_RAW = (
+    168_000  # the largest page, at the tip of launch/print (about 146 600); 15 percent
+)
 FIRST_VISIT_GZIP = 97_000  # the largest measured is 84 466; 15 percent
 
 # Per page: (raw bytes of HTML, gzip bytes of HTML, why this much).
@@ -51,6 +53,11 @@ HTML_BUDGET = {
         5_900,
         "the same report, stored; the one stored report with a budget",
     ),
+    "home-header-error": (13_700, 4_450, "the home page and a header-field error sentence"),
+    "lint-429": (13_700, 4_450, "the home page and the one-run-a-minute sentence"),
+    "email-429": (3_000, 1_150, "a short page"),
+    "posts-empty": (2_900, 1_050, "a short page"),
+    "503": (3_000, 1_150, "a short page"),
     "posts": (3_000, 1_100, "a short list"),
     "post": (3_000, 1_100, "the page around a short post; a long post adds its own text"),
     "report-clean": (10_800, 3_200, "a report with nothing found: the fourteen tiles"),
@@ -194,11 +201,12 @@ def test_a_page_stays_within_its_budget(pages, name):
 
 @pytest.mark.parametrize("name", sorted(HTML_BUDGET))
 def test_the_budget_is_not_loose(pages, name):
-    """A budget more than 30 percent above the page is not a budget."""
+    """A budget more than 40 percent above the page is not a budget (the pages were measured at the tip
+    of the last branch; a shorter page on an earlier branch must not fail)."""
     raw_budget, gz_budget, _ = HTML_BUDGET[name]
     data = pages[name].html.encode()
-    assert raw_budget < len(data) * 1.3, (name, len(data))
-    assert gz_budget < gz(data) * 1.3, (name, gz(data))
+    assert raw_budget < len(data) * 1.4, (name, len(data))
+    assert gz_budget < gz(data) * 1.4, (name, gz(data))
 
 
 def test_the_files_stay_within_their_budgets():
@@ -318,7 +326,7 @@ def test_a_page_with_random_padding_is_over_the_gzip_budget_too(pages):
 def test_a_seventh_font_or_a_bigger_stylesheet_is_seen():
     names = [*FONTS, "atkinson-hyperlegible-next-latin-300-normal.woff2"]
     assert len([n for n in names if n.startswith("atkinson-hyperlegible-next-")]) > 4
-    assert len(file_bytes("/static/site.css")) + 6000 > FILE_BUDGET["/static/site.css"], (
-        "5 kB more css would break the css budget"
+    assert len(file_bytes("/static/site.css")) + 9000 > FILE_BUDGET["/static/site.css"], (
+        "9 kB more css would break the css budget"
     )
     assert css_urls('a { background: url("/static/x.png"); }') == ["/static/x.png"]
