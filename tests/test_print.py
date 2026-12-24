@@ -18,13 +18,18 @@ TEMPLATES = "".join(
 PRINT = "print"
 RULES = [r for r in parse_rules(CSS_NO_COMMENTS) if r[0] == PRINT]
 ALL = parse_rules(CSS_NO_COMMENTS)
+SUPPORTS = "@supports selector(details::details-content)"
+SUPPORT_RULES = [r for r in ALL if r[0] == SUPPORTS]
 
 # Gone on paper: the header, the footer, every form (the lint form, the closing band's email
 # form), the Copy button of a command block, the report's Download and Copy links, the switch.
 HIDDEN = {
     ".mast", ".foot", "form", ".ask", ".mail", ".cmd .copy", ".rhead .acts", ".seg", ".rec-head",
-    ".more-rows > summary", ".chev",
 }  # fmt: skip
+# Gone only where the browser opens the closed rows by itself (see ::details-content): the
+# chevron says "closed" and the "Show the other N tools" line says there is more behind it.
+# Where the rows stay closed, both stay too, and the line is the only way to know there are more.
+HIDDEN_WITH_SUPPORT = {".more-rows > summary", ".chev"}
 # Kept on paper, so no print rule may hide any of them.
 KEPT = [
     ".rhead", ".rhead .narrow", ".k", ".h1", ".meta", ".digest", ".digest dd", ".strip",
@@ -42,11 +47,22 @@ def decls(selector: str) -> dict[str, str]:
     return out
 
 
+def block_end(css: str, start: int) -> int:
+    depth, i = 0, css.index("{", start)
+    while True:
+        depth += {"{": 1, "}": -1}.get(css[i], 0)
+        i += 1
+        if depth == 0:
+            return i
+
+
 def test_the_print_block_exists_and_is_the_last_thing_in_the_file():
     assert RULES
     assert CSS_NO_COMMENTS.count("@media print") == 1
-    tail = CSS_NO_COMMENTS[CSS_NO_COMMENTS.index("@media print") :]
-    assert tail.count("{") == tail.count("}")  # nothing follows the block
+    start = CSS_NO_COMMENTS.index("@media print")
+    assert CSS_NO_COMMENTS[block_end(CSS_NO_COMMENTS, start) :].strip() == "", (
+        "a rule after the print block would beat it on paper"
+    )
 
 
 def test_what_is_hidden_on_paper_is_exactly_the_list():
@@ -54,13 +70,61 @@ def test_what_is_hidden_on_paper_is_exactly_the_list():
     assert hidden == HIDDEN
 
 
+def test_the_chevron_and_the_show_more_line_go_only_where_closed_rows_are_opened():
+    assert SUPPORT_RULES
+    hidden = {s for _, sels, d in SUPPORT_RULES for s in sels if d.get("display") == "none"}
+    assert hidden == HIDDEN_WITH_SUPPORT
+    # and nowhere outside the guard
+    assert not HIDDEN_WITH_SUPPORT & {s for _, sels, _ in RULES for s in sels}
+    # the guard sits inside the print block
+    start = CSS_NO_COMMENTS.index("@media print")
+    inside = CSS_NO_COMMENTS[start : block_end(CSS_NO_COMMENTS, start)]
+    assert SUPPORTS in inside
+
+
+def hides(d: dict[str, str]) -> str | None:
+    """The declaration, if any, that takes a thing off the paper without display: none."""
+    zero = {"0", "0px", "0em", "0rem", "0%", "0pt", "0mm"}
+    for prop, value in d.items():
+        v = value.replace("!important", "").strip()
+        if (
+            (prop == "display" and v == "none")
+            or (prop == "visibility" and v in {"hidden", "collapse"})
+            or (prop == "opacity" and v in {"0", "0.0", "0%"})
+            or (
+                prop in {"height", "max-height", "width", "max-width", "font-size", "line-height"}
+                and v in zero
+            )
+            or (prop == "content-visibility" and v == "hidden")
+            or (prop == "color" and v == "transparent")
+            or (prop in {"clip", "clip-path"} and v not in {"auto", "none"})
+            or (prop == "transform" and "scale(0" in v)
+            or (prop == "text-indent" and v.startswith("-"))
+            or (prop in {"left", "top", "right", "bottom"} and v.startswith("-") and len(v) > 4)
+            or (prop == "position" and v == "fixed")
+        ):
+            return f"{prop}: {value}"
+    return None
+
+
+def test_nothing_takes_a_thing_off_the_paper_except_the_two_lists():
+    allowed = HIDDEN | HIDDEN_WITH_SUPPORT | {".chip .vh"}  # .vh is the one that is shown
+    for _, sels, d in RULES + SUPPORT_RULES:
+        found = hides(d)
+        if found:
+            assert found == "display: none", (sels, found)  # nothing else takes a thing off
+
+            assert set(sels) <= allowed, (sels, found)
+
+
 @pytest.mark.parametrize("selector", KEPT)
 def test_nothing_that_is_kept_is_hidden_on_paper(selector):
-    for _, sels, d in RULES:
+    for _, sels, d in RULES + SUPPORT_RULES:
         if selector in sels:
-            assert d.get("display") != "none" and d.get("visibility") != "hidden", selector
-            assert d.get("content-visibility") != "hidden", selector
-            assert "clip" not in d and d.get("height") != "0", selector
+            assert hides(d) is None, (selector, hides(d))
+            assert "clip" not in d and d.get("overflow") != "hidden" or selector == ".chip", (
+                selector
+            )
 
 
 def test_the_chosen_view_is_the_one_printed():
@@ -97,7 +161,7 @@ def test_every_form_class_is_hidden_by_its_name():
 
 
 def test_a_closed_rows_open_chevron_and_the_show_more_line_do_not_print():
-    assert ".chev" in HIDDEN and ".more-rows > summary" in HIDDEN
+    assert ".chev" in HIDDEN_WITH_SUPPORT and ".more-rows > summary" in HIDDEN_WITH_SUPPORT
 
 
 SURFACES = {
@@ -154,6 +218,11 @@ def test_severity_keeps_a_word_and_a_border_when_backgrounds_do_not_print():
     assert decls("a.tile.t-need").get("border-style", "dashed") == "dashed"
 
 
+def test_a_step_chip_wraps_inside_its_column_once_the_severity_word_shows():
+    d = decls(".steps .chip")
+    assert d.get("white-space") == "normal" and d.get("line-height") == "1.25"
+
+
 def test_no_finding_is_cut_across_pages_and_headings_stay_with_what_follows():
     avoid = {
         s
@@ -162,7 +231,7 @@ def test_no_finding_is_cut_across_pages_and_headings_stay_with_what_follows():
         if d.get("break-inside") == "avoid" or d.get("page-break-inside") == "avoid"
     }
     assert {
-        ".rec-row", ".tool", ".steps li", ".panel", ".digest", ".strip", ".rec-body > *",
+        ".rec-row", ".tool", ".steps li", ".panel", ".digest", ".strip", ".rec-body > *", ".sub",
         ".tool-body .finds li", ".ev tr", ".cmd", ".mail", ".closing .next",
     } <= avoid  # fmt: skip
     for sel in ("h1", "h2", "h3", ".k", ".views-head", ".sub"):

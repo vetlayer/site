@@ -611,17 +611,21 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
 
   /* gone: the header and footer, every form, the Copy and Download links, the switch, the
      column heads of the rule list, a chevron and the "show the other" line (its rows are open) */
-  .mast, .foot, form, .ask, .mail, .cmd .copy, .rhead .acts, .seg, .rec-head, .more-rows > summary, .chev { display: none; }
+  .mast, .foot, form, .ask, .mail, .cmd .copy, .rhead .acts, .seg, .rec-head { display: none; }
   .sec, .block, .rhead, .closing { padding-top: 16px; padding-bottom: 8px; }
   .block:last-of-type { padding-bottom: 8px; }
   .closing .next { display: block; }
 
   /* closed rows are open on paper; in a rule of its own, for a browser that does not know it */
   details::details-content { content-visibility: visible; height: auto; }
+  @supports selector(details::details-content) {
+    .more-rows > summary, .chev { display: none; }
+  }
 
   /* what a tint said on screen, a border and a word say on paper */
   .chip { border: 1px solid currentColor; }
   .chip .vh { position: static; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip: auto; white-space: nowrap; }
+  .steps .chip { white-space: normal; line-height: 1.25; }
   a.tile, a.tile.t-crit, a.tile.t-warn, a.tile.t-ok { border-color: var(--line2); }
   .panel, .rec, .mail, .cmd { border-color: var(--line2); }
   .btn, a.btn { background: none; color: var(--ink); border: 1.5px solid var(--line2); }
@@ -630,6 +634,6 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   a { color: var(--ink); }
 
   /* no finding is cut across pages when it is shorter than one; a heading stays with its text */
-  .rec-row, .tool, .steps li, .panel, .digest, .strip, .rec-body > *, .tool-body .finds li, .ev tr, .cmd, .mail, .closing .next { break-inside: avoid; }
+  .sub, .rec-row, .tool, .steps li, .panel, .digest, .strip, .rec-body > *, .tool-body .finds li, .ev tr, .cmd, .mail, .closing .next { break-inside: avoid; }
   h1, h2, h3, .k, summary, .views-head, .sub { break-after: avoid; }
 }
