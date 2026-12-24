@@ -160,7 +160,7 @@ def test_post_page_renders_markdown_and_escapes_html(content_dir):
     )
     r = make_client(content_dir).get("/posts/hello")
     assert r.status_code == 200
-    assert "<h1>A &lt;i&gt;title&lt;/i&gt;</h1>" in r.text
+    assert '<h1 class="h1 sm">A &lt;i&gt;title&lt;/i&gt;</h1>' in r.text
     assert "<h1>Head</h1>" in r.text
     assert "<script" not in r.text
     assert "&lt;script&gt;" in r.text
@@ -222,6 +222,6 @@ def test_home_form_says_badges_are_per_host_on_request_before_the_button(client)
     assert (
         html.index("<form")
         < html.index(BADGE_FORM_NOTE)
-        < html.index('<button type="submit">Lint this server')
+        < html.index('type="submit">Lint this server')
     )
     assert "public badge" not in html and "shown on this host" not in html

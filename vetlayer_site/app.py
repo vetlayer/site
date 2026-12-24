@@ -200,11 +200,13 @@ def create_app(
 
     @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
     async def index() -> HTMLResponse:
-        return page("index.html")
+        return page("index.html", current="lint")
 
     @app.get("/rules", response_class=HTMLResponse)
     async def rules() -> HTMLResponse:
-        return page("page.html", title="Design rules", heading=None, body=rules_html)
+        return page(
+            "page.html", title="Design rules", heading=None, body=rules_html, current="rules"
+        )
 
     @app.get("/posts", response_class=HTMLResponse)
     async def post_list() -> HTMLResponse:

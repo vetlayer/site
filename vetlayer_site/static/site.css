@@ -145,6 +145,9 @@ a.brand, .nav a { color: inherit; text-decoration: none; }
 .nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 
 /* type */
+h1 { font-weight: 800; font-size: 46px; line-height: 1; letter-spacing: -.018em; text-wrap: balance; }
+h2 { font-weight: 700; font-size: 34px; line-height: 1.12; letter-spacing: -.012em; text-wrap: balance; }
+h3 { font-weight: 700; font-size: 20px; line-height: 1.25; }
 .h1 { font-weight: 800; font-size: 76px; line-height: 1; letter-spacing: -.024em; text-wrap: balance; }
 .h1.md { font-size: 58px; line-height: 1.03; }
 .h1.sm { font-size: 46px; line-height: 1; letter-spacing: -.018em; }
@@ -305,9 +308,12 @@ a.btn { color: var(--on-accent); text-decoration: none; display: inline-block; }
 .mail-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 .mail .field { font-family: var(--sans); }
 .mail p { font-size: 14px; color: var(--soft); margin-top: 10px; }
+.mail > * + .lab { margin-top: 14px; }
+.mail > .btn { margin-top: 16px; }
 
 /* footer */
-.foot { padding: 36px 0 48px; font-size: 15px; }
+.foot { padding: 36px 0 48px; font-size: 15px; color: var(--soft); }
+.foot .brand { color: var(--ink); }
 .foot .wrap { display: flex; justify-content: space-between; align-items: center; gap: 32px; }
 .foot .brand { font-size: 16px; }
 .foot .tile { width: 24px; height: 24px; border-radius: 5px; background: var(--field); display: grid; place-items: center; }
@@ -321,6 +327,7 @@ a.btn { color: var(--on-accent); text-decoration: none; display: inline-block; }
 .rhead .narrow { max-width: 860px; min-width: 0; }
 .rhead .lede { margin-top: 16px; max-width: none; }
 .rhead .meta { color: var(--soft); margin-top: 10px; }
+.rules-text { padding-top: 56px; }
 .acts { display: flex; gap: 10px; flex-wrap: wrap; }
 .tail { padding: 0 0 80px; }
 
@@ -464,6 +471,8 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   .wrap { width: calc(100% - 40px); }
   .mast .wrap { height: auto; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 0; }
   .nav { gap: 20px; font-size: 15px; flex-wrap: wrap; }
+  h1 { font-size: 31px; }
+  h2 { font-size: 26px; }
   .h1 { font-size: 40px; letter-spacing: -.02em; }
   .h1.md { font-size: 34px; }
   .h1.sm { font-size: 31px; }

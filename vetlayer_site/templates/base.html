@@ -1,22 +1,30 @@
+{% from "_signs.html" import mark -%}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Vetlayer{% endblock %}</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
-<header class="site-header">
-<a class="brand" href="/">Vetlayer</a>
-<nav aria-label="Main">
-<a href="/rules">Rules</a>
-<a href="/posts">Posts</a>
-<a href="https://github.com/vetlayer/vetlayer">GitHub</a>
-</nav>
-</header>
+<header class="mast"><div class="wrap">
+<a class="brand" href="/">{{ mark() }}Vetlayer</a>
+<nav aria-label="Site"><ul class="nav">
+<li><a href="/"{% if current == "lint" %} aria-current="page"{% endif %}>Lint a server</a></li>
+<li><a href="/rules"{% if current == "rules" %} aria-current="page"{% endif %}>Rules</a></li>
+<li><a href="/example"{% if current == "example" %} aria-current="page"{% endif %}>Example report</a></li>
+<li><a href="https://github.com/vetlayer/vetlayer">GitHub</a></li>
+</ul></nav>
+</div></header>
 <main>
 {% block content %}{% endblock %}
 </main>
+<footer class="foot pine"><div class="wrap">
+<span class="brand"><span class="tile">{{ mark() }}</span>Vetlayer</span>
+<span>An open-source linter for MCP servers. Apache 2.0.</span>
+<ul><li><a href="/rules">Rules</a></li><li><a href="https://github.com/vetlayer/vetlayer">GitHub</a></li></ul>
+</div></footer>
 </body>
 </html>
