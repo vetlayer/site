@@ -366,7 +366,7 @@ def test_no_ai_model_and_no_secret_in_deploy_md():
 # ---------------------------------------------------------------- "After a deploy" is what the site answers
 
 ADDRESS = re.compile(
-    r"^- (https://vetlayer\.dev(/[^\s#]*)(#\S+)?)\n  (\d{3})\. (.*)$", re.MULTILINE
+    r"^- (https://vetlayer-site\.fly\.dev(/[^\s#]*)(#\S+)?)\n  (\d{3})\. (.*)$", re.MULTILINE
 )
 
 
@@ -411,4 +411,4 @@ def test_after_a_deploy_lists_the_addresses_and_the_site_answers_each_as_written
 def test_after_a_deploy_says_what_works_on_a_phone_and_what_domain_to_use():
     text = _section("After a deploy")
     assert "phone" in text and "forged" in text
-    assert "vetlayer-site.fly.dev" in text and "step 6" in text
+    assert "open them at `vetlayer.dev` as well" in text and "step 6" in text

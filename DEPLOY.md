@@ -34,7 +34,7 @@ To stop:
 fly scale count 0 -a vetlayer-site
 ```
 
-It shows a plan and asks y/N. It destroys the machine. It keeps the volume (reports and email addresses). The app, its address and its certificate setup are not touched. The volume is still billed.
+It shows a plan and asks y/N. It destroys the machine. It keeps the volume (reports and email addresses). The app stays too. The volume is still billed. What a visitor sees meanwhile is not documented.
 
 To come back, from the repository:
 
@@ -59,23 +59,23 @@ Things that do not work as a pause:
 
 One tap each. Everything here works on a phone except the forged header check in [step 7](#7-checks-after-the-deploy).
 
-These use `vetlayer.dev`. Until [step 6](#6-domain-and-certificate) is done, use `vetlayer-site.fly.dev` in its place. Step 7 does the same.
+These use Fly's address, which works before the domain is attached. After [step 6](#6-domain-and-certificate), open them at `vetlayer.dev` as well. Step 7 is written with `vetlayer.dev`: until step 6 is done, use `vetlayer-site.fly.dev` there.
 
-- https://vetlayer.dev/healthz
+- https://vetlayer-site.fly.dev/healthz
   200. The word `ok`.
-- https://vetlayer.dev/
+- https://vetlayer-site.fly.dev/
   200. The headline `Agents can’t ask what you meant` and the form.
-- https://vetlayer.dev/rules#r9
+- https://vetlayer-site.fly.dev/rules#r9
   200. `Fourteen design rules`, scrolled to rule 9.
-- https://vetlayer.dev/example
+- https://vetlayer-site.fly.dev/example
   200. The report for the bike shop, `bikeshop`.
-- https://vetlayer.dev/static/site.css
+- https://vetlayer-site.fly.dev/static/site.css
   200. Style rules, starting with `@font-face`.
-- https://vetlayer.dev/static/preview.png
+- https://vetlayer-site.fly.dev/static/preview.png
   200. The link-preview picture.
-- https://vetlayer.dev/robots.txt
+- https://vetlayer-site.fly.dev/robots.txt
   200. `Disallow: /lint/`
-- https://vetlayer.dev/lint/bbbbbbbbbbbbbbbbbbbbbb
+- https://vetlayer-site.fly.dev/lint/bbbbbbbbbbbbbbbbbbbbbb
   404. The page `This report is gone`.
 
 ## 1. Install flyctl and log in
@@ -113,7 +113,7 @@ fly tokens revoke <id>
 
 Use the id from the list. Expect: `git status` is clean, and the list shows the token as revoked.
 
-3. Also check whether GitHub has a repository secret `FLY_API_TOKEN`. Nobody has said it exists. If it does, delete it (Settings, Secrets and variables, Actions).
+3. Also check whether GitHub has a repository secret `FLY_API_TOKEN`. Nobody looked after the first deploy. If it is there, delete it (Settings, Secrets and variables, Actions).
 
 Fly documents `fly launch --no-github-workflow` ("Skip automatically provisioning a GitHub fly deploy workflow"). It was not tried, and it is not in the command above.
 
