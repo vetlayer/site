@@ -50,6 +50,7 @@ def _site(root: Path, label: str, command=None, posts=True, **kw):
     app = create_app(
         Settings(content_dir=content, data_dir=root / f"data-{label}"),
         lint_command=command or fake("ok"),
+        clock=lambda: 1000.0,  # the limiters' windows never pass, however slow the machine is
         **kw,
     )
     return app, TestClient(
