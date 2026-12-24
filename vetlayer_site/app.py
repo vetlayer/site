@@ -495,11 +495,6 @@ def create_app(
             meta_description=post.description or HOME_DESCRIPTION,
         )
 
-    @app.api_route("/robots.txt", methods=["GET", "HEAD"], response_class=PlainTextResponse)
-    async def robots() -> Response:
-        # Crawlers are asked to stay out of /lint/. No sitemap, and nothing that names a report.
-        return PlainTextResponse("User-agent: *\nDisallow: /lint/\n")
-
     @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
     async def healthz() -> Response:
         if not await asyncio.get_running_loop().run_in_executor(health_pool, storage.ping):

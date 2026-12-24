@@ -100,21 +100,73 @@ def test_the_public_pages_are_not_marked_noindex(site):
         assert "x-robots-tag" not in client.get(path).headers, path
 
 
-# ---------------------------------------------------------------- robots.txt
+# ---------------------------------------------------------------- the same in the page, and no robots.txt
 
 
-def test_robots_txt_disallows_lint_and_names_nothing_else(site):
+class Robots(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_head = False
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "head":
+            self.in_head = True
+        if tag == "meta" and a.get("name", "").lower() == "robots":
+            assert self.in_head
+            self.found.append(a["content"])
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self.in_head = False
+
+
+def robots_meta(html: str) -> list[str]:
+    parser = Robots()
+    parser.feed(html)
+    return parser.found
+
+
+def test_a_report_page_says_noindex_in_a_meta_tag_too(site):
     app, client = site
-    rid = app.state.storage.put("shop.example", 0, report_sets.clean().model_dump_json())
-    for method in ("get", "head"):
-        r = getattr(client, method)("/robots.txt")
-        assert r.status_code == 200
-        assert r.headers["content-type"].startswith("text/plain")
-        assert "x-content-type-options" in r.headers
-    body = client.get("/robots.txt").text
-    assert body.splitlines() == ["User-agent: *", "Disallow: /lint/"]
-    assert "sitemap" not in body.lower() and rid not in body
-    assert client.post("/robots.txt").status_code == 405
+    rid = app.state.storage.put("shop.example", 0, report_sets.example().model_dump_json())
+    r = client.get(f"/lint/{rid}")
+    assert r.status_code == 200 and robots_meta(r.text) == [NOINDEX]
+
+
+def test_every_other_page_under_lint_says_noindex_in_a_meta_tag_too(site, monkeypatch):
+    from vetlayer_site import app as app_module
+
+    app, client = site
+    rid = report_id(lint(client))
+    answers = [client.get(f"/lint/{GONE}"), client.get("/lint/short"), client.post(f"/lint/{rid}")]
+    with monkeypatch.context() as patch:
+        patch.setattr(app_module, "MAX_PAGE_BYTES", 1000)
+        answers.append(client.get(f"/lint/{rid}"))
+
+    def broken(*_):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(app.state.storage, "get", broken)
+    answers.append(client.get(f"/lint/{rid}"))
+    assert [r.status_code for r in answers] == [404, 404, 405, 502, 500]
+    for r in answers:
+        assert robots_meta(r.text) == [NOINDEX], r.status_code
+
+
+def test_the_public_pages_have_no_robots_meta_tag(site):
+    _, client = site
+    for path in ("/", "/rules", "/example", "/posts", "/posts/first"):
+        r = client.get(path)
+        assert r.status_code == 200 and robots_meta(r.text) == [], path
+
+
+def test_no_robots_txt_keeps_a_crawler_from_reading_noindex(site):
+    """A crawler that may not fetch a report never sees its noindex, so nothing is disallowed."""
+    _, client = site
+    r = client.get("/robots.txt")
+    assert r.status_code == 404 and "disallow" not in r.text.lower()
 
 
 # ---------------------------------------------------------------- no id on a crawlable page

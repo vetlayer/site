@@ -763,8 +763,7 @@ def test_a_list_of_more_than_2000_tools_is_the_report_too_large_sentence():
     out = lint_child.safe_error(f"vetlayer: {message}\n")
     assert out == lint_child.REPORT_TOO_LARGE
     assert out == (
-        "This server lists more tools than this page can report on. "
-        "Run the linter on your machine instead."
+        "This server's report is too large for this page. Run the linter on your machine instead."
     )
 
 
