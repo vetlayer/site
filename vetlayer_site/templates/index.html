@@ -14,7 +14,7 @@
 <section class="sec"><div class="wrap">
 <div class="sec-head"><h2 class="h2">What comes back</h2><p class="sub">One report, at a link you can forward. This one is {{ example.server }}, a made-up server with {{ number_word(example.tools) }} {{ "tool" if example.tools == 1 else "tools" }}, written to break the rules.</p></div>
 <div class="back">
-<div class="start"><p class="k">Where to start</p><p class="big">{% if example.r9_tools %}{{ number_word(example.r9_tools) | capitalize }} of {{ example.server }}’s {{ number_word(example.tools) }} {{ "tool" if example.tools == 1 else "tools" }} {{ "writes" if example.r9_tools == 1 else "write" }} without asking a person.{% else %}Nothing to fix. Every rule that reads a tool list came back clean.{% endif %}</p>
+<div class="start"><p class="k">Where to start</p><p class="big">{% if example.r9_sentence %}{{ example.r9_sentence }}{% else %}Nothing to fix. Every rule that reads a tool list came back clean.{% endif %}</p>
 <dl class="stats"><div><dt>Tools</dt><dd>{{ example.tools }}</dd></div><div><dt>Critical</dt><dd>{{ example.critical }}</dd></div><div><dt>Warnings</dt><dd>{{ example.warning }}</dd></div></dl>
 <a class="more" href="/example">Open the bike shop report</a></div>
 {% if card -%}

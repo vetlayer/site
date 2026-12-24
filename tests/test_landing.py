@@ -67,7 +67,7 @@ def test_the_form_is_the_first_thing_after_the_headline(html):
 MOCKUP_WORDS = [
     "One report, at a link you can forward. This one is bikeshop, a made-up server with nine tools, written to break the rules.",
     "Where to start",
-    "Four of bikeshop’s nine tools write without asking a person.",
+    "Four of bikeshop’s nine tools look like writes with no confirmation step.",
     "Open the bike shop report",
     "You paste one URL",
     "A public https MCP server over streamable HTTP. If it needs a key, send one header with the run.",
@@ -177,7 +177,7 @@ def test_the_numbers_follow_the_example_given_not_the_bike_shop(content_dir, dat
     ]
     assert "This one is pedalshop, a made-up server with seven tools" in html
     assert other.r9_tools == 4
-    assert "Four of pedalshop’s seven tools write without asking a person." in html
+    assert "Four of pedalshop’s seven tools look like writes with no confirmation step." in html
     assert "bikeshop" not in html and "nine tools" not in html
 
 

@@ -59,49 +59,65 @@ component. Where a mockup and `tokens.md` disagree, `tokens.md` wins.
 
 ## How a report's summary is worked out
 
-Nothing here is a score. It is counting and a fixed order.
+Nothing here is a score. It is counting and a fixed order, done by `vetlayer.summary` in the
+tool; the pages lay out what it works out and never work anything out again.
 
 **The numbers.** Tools is the number of tools read. Critical and Warnings are the counts of
 findings. Info is shown only when it is not zero.
 
 **The sentence beside them.** "{a} found something, {b} are clean, and {c} need a recorded
-session." A part with zero is dropped.
+session." A part with zero is dropped, and a part of one reads "is clean" or "needs a recorded
+session".
 
 **A tile's result.** The worst severity among that rule's findings. A rule with only info
 findings gets the info sign on a plain tile. A rule that ran and found nothing is clean. R8,
-R10, R12, R13 and R14 are "needs a session" until they can run from what the report was given.
+R10, R12, R13 and R14 are "needs a session" until they can run from what the report was given
+(R13: "Needs your playbooks"). R9 is a warning when the only sign of a write is the word run,
+execute or resolve, so a rule's tile can be critical, a warning or info, whatever the rule.
 
 **Where to start.** Up to three steps. Rules with critical findings come first, then rules with
-warnings. Within a severity, the rule that touches the most tools comes first, then the lower
-rule number. Info alone never makes a step. Each step has the rule's heading and sentence from
-the table below and one chip: the rule id, then "N tools", "1 pair", or "whole surface".
+warnings. Within a severity, a rule about the whole surface comes first, then the rule that
+touches the most tools, then the lower rule number. Info alone never makes a step. Each step
+has the rule's heading and sentence from the table below and one chip: the rule id, then "N
+tools", "1 pair", or "whole surface". When a rule has both critical findings and warnings the
+chip says how many are critical: "R9, 4 tools, 1 of them critical".
 
 **The lead sentence** is the first step's rule, from the same table. Numbers one to nine are
 written as words in the lead sentence and as numerals everywhere else. With no steps the lead
 is "Nothing to fix. Every rule that reads a tool list came back clean." and the steps are
-replaced by the CI command.
+replaced by the CI command. A step that means one tool, or a server with one tool, has its own
+singular wording in the tool; the table has the plural.
 
-`{k}` is the number of tools the rule's findings touch, `{n}` the number of tools read,
-`{server}` the server's name. Nick approves this wording at the pull request.
+Placeholders. `{k}` is the number of tools the rule's findings touch, and `{K}` the same as a
+capitalised word; `{n}` is the number of tools read and `{N}` the same as a word; `{s}` is the
+server's name and `{S}` the name with a capital; `{r}` and `{w}` are the tools that look like
+reads and writes, `{R}` and `{W}` the same as words; `{limit}` is R3's budget and `{words}` the
+shortest description R5 wants.
+
+The table is the tool's `WORDING`, and `tests/test_design_readme.py` fails when the two differ.
+Nick approves this wording at the pull request.
 
 | Rule | Step heading | Step sentence | Lead sentence |
 |---|---|---|---|
-| R1 | Name tools for tasks, not endpoints | {k} of the {n} names are a verb and a noun in the shape of a REST endpoint. | {k} of {server}'s {n} tools are named like REST endpoints. |
-| R2 | Fold the reads into fewer, broader tools | {r} tools read and {w} write. Reads can be few and broad. | {server} has {r} tools that read and {w} that write. |
-| R3 | Cut the always-on surface | {n} tools, over the budget of {limit}. Agents choose worse and context fills as tools grow. | {server} puts {n} tools in front of the agent on every turn. |
-| R4 | Keep one tool per action | {k} tools share an action with another tool. | {k} of {server}'s {n} tools do the same thing as another tool. |
-| R5 | Say when to use each tool | {k} descriptions are too thin to choose from. None of them says when to reach for the tool. | {k} of {server}'s {n} tools have a description too thin to choose from. |
-| R6 | Cut the required parameters | {k} tools ask for more than six required parameters or take a free-form object. | {k} of {server}'s {n} tools leave an agent guessing at parameters. |
-| R7 | List allowed values as enums | {k} tools list the allowed values in a description, with no enum in the schema. | {k} of {server}'s {n} tools accept values the server will reject. |
-| R9 | Put a confirmation step in front of the {k} writes | None has a confirmation parameter, and no propose or confirm tool sits beside it. | {k} of {server}'s {n} tools write without asking a person. |
-| R11 | Make the {k} writes safe to retry | None takes an idempotency key, so a retried call repeats the write. | {k} of {server}'s {n} tools repeat a write when a call is retried. |
+| R1 | Name tools for tasks, not endpoints | {k} of the {n} names are a verb and a noun in the shape of a REST endpoint. | {K} of {s}’s {N} tools are named like REST endpoints. |
+| R2 | Fold the tools that look like reads into fewer, broader ones | {r} tools look like reads and {w} look like writes. Reads can be few and broad. | {S} has {R} tools that look like reads and {W} that look like writes. |
+| R3 | Cut the always-on surface | {n} tools, over the budget of {limit}. | {S} lists {N} tools, over the budget of {limit}. |
+| R4 | Keep one tool per action | {k} tools look like the same action as another tool. | {K} of {s}’s {N} tools look like the same action as another tool. |
+| R5 | Say when to use each tool | {k} descriptions are under {words} words. | {K} of {s}’s {N} tools have a description under {words} words. |
+| R6 | Cut the required parameters and give objects a shape | {k} tools ask for more than six required parameters or take a free-form object. | {K} of {s}’s {N} tools ask for more than six required parameters or take a free-form object. |
+| R7 | List allowed values as enums | {k} tools list the allowed values in a description, with no enum in the schema. | {K} of {s}’s {N} tools take free text where the allowed values are known. |
+| R9 | Add a confirmation step to {k} tools that look like writes | None has a confirmation parameter, and no propose or confirm tool sits beside it. | {K} of {s}’s {N} tools look like writes with no confirmation step. |
+| R11 | Make {k} tools that look like writes safe to retry | None takes an idempotency key, so a retried call may repeat the write. | {K} of {s}’s {N} tools may repeat a write when a call is retried. |
 
 **Inside a rule (By rule).** One sentence saying what the rule found, the table of tools, then
-the fix once. A finding's message today is "what was seen: what to do"; the part before the
-first colon and space is what was seen, the part after is the fix. When the findings of one
-rule have different fixes (R6), each row carries its own and the shared fix line is left out.
+the fix once. A finding has a message (what was seen) and its own `fix` field; the page shows the
+message without its fix, and the fix as a sentence. A message is never split at a colon. When the
+findings of one rule have different fixes (R6), each row carries its own and the shared fix line
+is left out. Under the list, one line names the rules that ran and found nothing: "{ids} ran and
+found nothing."
 
-**Tools with no findings (By tool)** are not rows. One closing line gives their count.
+**Tools with no findings (By tool)** are not rows. One closing line gives their count: "{c} tools
+have no findings."
 
 ## Wording that stays as it is
 
