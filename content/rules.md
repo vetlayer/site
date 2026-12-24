@@ -69,7 +69,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R11. Writes are idempotent.** Agents retry and networks drop.
 
-- When it fires: Fires for a write with no idempotency key parameter that is not declared idempotent.
+- When it fires: Fires for a write with no idempotency key parameter, unless it sets idempotentHint.
 - Severity: warning
 - Checked from: a tool list
 

@@ -11,7 +11,7 @@ from vetlayer_site.guards import Refused, parse_badge_host
 DEFAULT_CONTENT_DIR = Path(__file__).resolve().parent.parent / "content"
 DEFAULT_DATA_DIR = Path("data")
 DEFAULT_MAX_CONCURRENT = 2
-DEFAULT_MAX_STORE_BYTES = 500 * 1024 * 1024
+DEFAULT_MAX_STORE_BYTES = 400 * 1024 * 1024
 
 
 BADGE_HOSTS_VAR = "VETLAYER_SITE_BADGE_HOSTS"
