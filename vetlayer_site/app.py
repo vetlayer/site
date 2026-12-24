@@ -511,19 +511,21 @@ def create_app(
             form = await read_form(request)
         except FormError as err:
             return error_page(err.status, text=err.detail)
-        report_id = form.get("report", "")
         email = form.get("email", "")
         if not valid_email(email):
             return error_page(400, text=EMAIL_BAD)
-        stored = await db(storage.get, report_id)
-        if stored is None:
-            raise HTTPException(status_code=404)
+        # Only a request with no `report` field at all is the homepage form. A field that is
+        # there but empty, malformed, unknown or expired is a report form and stays a 404.
+        host = ""
+        if "report" in form:
+            stored = await db(storage.get, form["report"])
+            if stored is None:
+                raise HTTPException(status_code=404)
+            host = stored.host  # the host is the report's, never the form's
         wait = app.state.updates_limiter.check(peer_key(request))
         if wait > 0:
             return retry_page(429, UPDATES_LIMITED, wait)
-        await db(
-            storage.add_update, email, stored.host
-        )  # the host is the report's, never the form's
+        await db(storage.add_update, email, host)
         return page("thanks.html")
 
     app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")
