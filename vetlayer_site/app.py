@@ -47,9 +47,13 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 # The one absolute base of every link a preview reads. A constant: never taken from a request.
 SITE_URL = "https://vetlayer.dev"
 PREVIEW_IMAGE = f"{SITE_URL}/static/preview.png"
-PREVIEW_ALT = "The Vetlayer mark, two bars, red over yellow, and the name Vetlayer on deep green."
+PREVIEW_ALT = (
+    "The Vetlayer mark, two bars, red over yellow, and the name Vetlayer on deep green, "
+    "over the line “Agents can’t ask what you meant.”"
+)
+# No count of rules here: a run checks a part of the fourteen, and the report page says which.
 HOME_DESCRIPTION = (
-    "Vetlayer checks an MCP server's tool list against fourteen published design rules. "
+    "Vetlayer checks an MCP server's tool list against published design rules. "
     "Paste a URL. No tool is called."
 )
 RULES_DESCRIPTION = (
@@ -59,8 +63,7 @@ RULES_DESCRIPTION = (
 POSTS_DESCRIPTION = "Posts from Vetlayer about tools for agents."
 REPORT_TITLE = "A Vetlayer lint report"
 REPORT_DESCRIPTION = (
-    "One MCP server's tool list, checked against fourteen published design rules. "
-    "The link is unlisted."
+    "One MCP server's tool list, checked against published design rules. The link is unlisted."
 )
 # What the pages with nothing of their own to say (errors, thanks, could-not-lint) give a preview.
 GENERIC_PREVIEW = {"og_title": "Vetlayer", "meta_description": HOME_DESCRIPTION}
@@ -585,7 +588,9 @@ def create_app(
             )
         except ReportTooLarge:
             return no_report(host, url=kept, header_name=name)
-        return Response(status_code=303, headers={"Location": f"/lint/{report_id}"})
+        return Response(
+            status_code=303, headers={**PRIVATE_HEADERS, "Location": f"/lint/{report_id}"}
+        )
 
     example_json = json.dumps(example.report.model_dump(), separators=(",", ":"))
     example_markdown = to_markdown(example.report)

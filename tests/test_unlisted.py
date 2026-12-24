@@ -287,3 +287,13 @@ def test_a_request_for_a_report_writes_no_log_record(site, caplog):
     ours = [r for r in caplog.records if not r.name.startswith(("httpx", "httpcore"))]
     assert [r for r in ours if r.name.startswith("vetlayer_site")] == []
     assert all(rid not in r.getMessage() for r in ours)
+
+
+def test_the_redirect_to_a_new_report_is_private_too(site):
+    """Its Location holds the id."""
+    _, client = site
+    r = client.post("/lint", data={"url": "https://mcp.example.com/mcp"})
+    assert r.status_code == 303 and r.headers["location"].startswith("/lint/")
+    assert r.headers["x-robots-tag"] == "noindex, nofollow"
+    assert r.headers["cache-control"] == "private, no-store"
+    assert r.headers["referrer-policy"] == "no-referrer"
