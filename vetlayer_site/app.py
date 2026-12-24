@@ -20,7 +20,7 @@ from starlette.exceptions import HTTPException
 from vetlayer.render import Report, to_html
 
 from vetlayer_site.badge import render_badge, render_not_enabled
-from vetlayer_site.content import load_posts, render_rules
+from vetlayer_site.content import RulesError, load_posts, load_rules
 from vetlayer_site.example import load_example
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
@@ -167,8 +167,15 @@ def create_app(
     app.state.lint_limiter = SlidingWindowLimiter(clock=clock)
     app.state.updates_limiter = SlidingWindowLimiter(UPDATES_WINDOWS, clock=clock)
 
-    rules_html = render_rules((settings.content_dir / "rules.md").read_text(encoding="utf-8"))
-    example_html = wrap_report(to_html(load_example().report))
+    example = load_example()
+    rules_page = load_rules((settings.content_dir / "rules.md").read_text(encoding="utf-8"))
+    for group in rules_page.groups:
+        for rule in group.rules:
+            if rule.checked_from == "a tool list" and rule.id not in example.results:
+                raise RulesError(
+                    f"{rule.id} is checked from a tool list, but the linter does not run it"
+                )
+    example_html = wrap_report(to_html(example.report))
     posts = load_posts(settings.content_dir / "posts")
     posts_by_slug = {post.slug: post for post in posts}
 
@@ -220,7 +227,11 @@ def create_app(
     @app.get("/rules", response_class=HTMLResponse)
     async def rules() -> HTMLResponse:
         return page(
-            "page.html", title="Design rules", heading=None, body=rules_html, current="rules"
+            "rules.html",
+            page=rules_page,
+            results=example.results,
+            has_write_up="design-rules" in posts_by_slug,
+            current="rules",
         )
 
     @app.get("/posts", response_class=HTMLResponse)

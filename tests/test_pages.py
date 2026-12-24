@@ -108,16 +108,17 @@ def test_home_labels_every_field(client):
     assert field_ids == labelled and len(field_ids) == 3
 
 
-def test_rules_anchors_r0_to_r14_exist_exactly_once(client):
+def test_rules_anchors_r1_to_r14_exist_exactly_once_and_r0_is_gone(client):
     page = parse(client.get("/rules").text)
-    for n in range(15):
+    for n in range(1, 15):
         assert page.ids.count(f"r{n}") == 1, f"r{n}"
+    assert "r0" not in page.ids
 
 
-def test_rules_has_section_headings(client):
+def test_rules_has_the_four_group_headings(client):
     text = client.get("/rules").text
-    for heading in ["Granularity", "Descriptions and parameters", "Writes and safety"]:
-        assert f"<h2>{heading}</h2>" in text
+    for heading in ["The surface", "Each tool", "Writes and safety", "Workflows and results"]:
+        assert f'<h2 class="h2">{heading}</h2>' in text
 
 
 def test_every_registered_rule_doc_url_points_at_an_existing_anchor(client):
@@ -129,12 +130,13 @@ def test_every_registered_rule_doc_url_points_at_an_existing_anchor(client):
         assert anchor in ids, rule.id
 
 
-def test_rules_source_has_every_rule_paragraph():
+def test_rules_source_has_every_rule_paragraph_and_no_r0():
     from tests.conftest import REAL_CONTENT
 
     text = (REAL_CONTENT / "rules.md").read_text().lower()
-    for n in range(15):
-        assert f"**r{n}. " in text
+    for n in range(1, 15):
+        assert text.count(f"**r{n}. ") == 1
+    assert "**r0." not in text
 
 
 def test_posts_empty(client):

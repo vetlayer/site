@@ -1,13 +1,15 @@
 import datetime
+from pathlib import Path
 
 import pytest
 
 from vetlayer_site.content import (
     PostError,
+    RulesError,
     load_posts,
+    load_rules,
     parse_front_matter,
     render_markdown,
-    render_rules,
 )
 
 
@@ -26,27 +28,84 @@ def test_tables_render():
     assert "<table>" in html and "<th>a</th>" in html
 
 
-def test_rule_paragraphs_get_ids():
-    html = render_rules("**R9. Title.** text\n\n**R14. Other.** more\n\n**R0. Zero.** z\n")
-    assert '<p id="r9">' in html
-    assert '<p id="r14">' in html
-    assert '<p id="r0">' in html
+GOOD = """# Title here
+
+The lead.
+
+## First group
+
+**R1. One.** Principle one.
+
+- When it fires: Fires when one.
+- Severity: critical
+- Checked from: a tool list
+
+**R2. Two.** Principle two.
+
+- Severity: warning, critical
+- Checked from: a recorded session
+
+## Second group
+
+**R3. Three.** Principle three.
+
+- When it fires: Fires when three.
+- Severity: critical, warning, info
+- Checked from: your playbooks
+"""
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "**Note.** plain bold",
-        "Text first **R9. Title.** later",
-        "**R. No digits.** x",
-        "**R9 no dot** x",
-        "*R9. Italic.* x",
-        "- **R9. In a list.** x",
-        "> **R9. In a quote.** x",
-    ],
-)
-def test_only_a_paragraph_starting_with_r_bold_gets_an_id(text):
-    assert ' id="r9"' not in render_rules(text + "\n")
+def test_load_rules_reads_the_strict_format():
+    page = load_rules(GOOD)
+    assert (page.title, page.lead) == ("Title here", "The lead.")
+    assert [g.name for g in page.groups] == ["First group", "Second group"]
+    first, second, third = (r for g in page.groups for r in g.rules)
+    assert (first.id, first.title, first.principle) == ("R1", "One", "Principle one.")
+    assert first.fires == "Fires when one."
+    assert first.severities == ("critical",) and first.checked_from == "a tool list"
+    assert second.fires is None and second.severities == ("warning", "critical")
+    assert second.checked_from == "a recorded session"
+    assert third.severities == ("critical", "warning", "info")
+    assert third.checked_from == "your playbooks"
+    assert [r.id for r in page.groups[1].rules] == ["R3"]
+
+
+def break_rules(old, new):
+    assert old in GOOD
+    return GOOD.replace(old, new, 1)
+
+
+BAD = {
+    "duplicate id": (break_rules("**R3. Three.**", "**R2. Three.**"), "R2"),
+    "missing severity": (break_rules("- Severity: critical\n- Checked from: a tool list\n", "- Checked from: a tool list\n"), "R1"),
+    "unknown severity": (break_rules("- Severity: critical\n", "- Severity: fatal\n"), "fatal"),
+    "empty severity": (break_rules("- Severity: critical\n", "- Severity: \n"), "R1"),
+    "unknown checked from": (break_rules("a tool list", "a magic wand"), "magic wand"),
+    "missing checked from": (break_rules("- Checked from: a tool list\n", ""), "R1"),
+    "rule outside a group": (break_rules("## First group\n\n", ""), "R1"),
+    "unknown key": (break_rules("- When it fires:", "- Why it fires:"), "Why it fires"),
+    "key twice": (break_rules("- Severity: critical\n", "- Severity: critical\n- Severity: warning\n"), "Severity"),
+    "out of order": (break_rules("**R3. Three.**", "**R4. Three.**"), "R4"),
+    "starts at two": (break_rules("**R1. One.**", "**R2. One.**").replace("**R2. Two.**", "**R3. Two.**").replace("**R3. Three.**", "**R4. Three.**"), "R2"),
+    "no title": (break_rules("# Title here\n\n", ""), "line 1"),
+    "no lead": (break_rules("The lead.\n\n", ""), "lead"),
+    "stray text": (break_rules("Principle one.\n", "Principle one.\n\nStray words.\n"), "line"),
+    "bullet outside a rule": (break_rules("## First group\n", "## First group\n\n- Severity: critical\n"), "line"),
+    "a rule with no principle": (break_rules("**R1. One.** Principle one.", "**R1. One.**"), "R1"),
+    "an empty group": (GOOD + "\n## Empty group\n", "Empty group"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", BAD)
+def test_load_rules_refuses_each_malformed_file_naming_the_place(name):
+    text, needle = BAD[name]
+    with pytest.raises(RulesError, match=needle):
+        load_rules(text)
+
+
+def test_rules_error_names_the_line_number():
+    with pytest.raises(RulesError, match="line 10"):
+        load_rules(break_rules("- Severity: critical\n", "- Severity: fatal\n"))
 
 
 def test_front_matter_parses_by_hand():
@@ -101,14 +160,29 @@ def test_missing_posts_folder_means_no_posts(tmp_path):
     assert load_posts(tmp_path / "absent") == []
 
 
-def test_every_rule_the_pinned_linter_registers_has_an_anchor_on_the_rules_page():
+def real_rules():
     from pathlib import Path
 
+    return load_rules((Path(__file__).resolve().parent.parent / "content" / "rules.md").read_text())
+
+
+def test_the_real_rules_file_has_r1_to_r14_once_each_and_no_r0():
+    rules = [r for g in real_rules().groups for r in g.rules]
+    assert [r.id for r in rules] == [f"R{n}" for n in range(1, 15)]
+    assert [g.name for g in real_rules().groups] == [
+        "The surface",
+        "Each tool",
+        "Writes and safety",
+        "Workflows and results",
+    ]
+    assert [len(g.rules) for g in real_rules().groups] == [4, 4, 4, 2]
+    assert "R0" not in (Path(__file__).resolve().parent.parent / "content/rules.md").read_text()
+
+
+def test_every_rule_the_pinned_linter_registers_has_its_anchor_and_title_on_the_page():
     from vetlayer.rules import RULES, doc_url
 
-    html = render_rules(
-        (Path(__file__).resolve().parent.parent / "content" / "rules.md").read_text()
-    )
+    by_id = {r.id: r for g in real_rules().groups for r in g.rules}
     for rule in RULES:
-        anchor = doc_url(rule.id).rsplit("#", 1)[1]
-        assert f'<p id="{anchor}">' in html, rule.id
+        assert doc_url(rule.id).rsplit("#", 1)[1] == rule.id.lower()
+        assert by_id[rule.id].title == rule.title, rule.id

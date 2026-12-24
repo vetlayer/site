@@ -425,6 +425,7 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
 .rhero .wrap { display: grid; grid-template-columns: 7fr 5fr; gap: 64px; align-items: end; }
 .rhero .lede { margin-top: 22px; }
 .rhero .acts { margin-top: 28px; }
+.rhero a.btn.ghost { padding: 15px 18px; font-size: 16px; }
 .legend { background: var(--sheet); border: 1.5px solid var(--line); border-radius: 12px; }
 .legend div { display: grid; grid-template-columns: 110px 1fr; gap: 14px; align-items: start; padding: 14px 18px; font-size: 15px; line-height: 1.4; }
 .legend div + div { border-top: 1px solid var(--line); }
