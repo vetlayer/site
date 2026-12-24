@@ -580,13 +580,7 @@ def create_app(
     @app.get("/lint/{report_id}")
     async def lint_report(report_id: str) -> Response:
         stored, report = await stored_report(report_id)
-        try:
-            page = await asyncio.to_thread(
-                render_page, report, stored.host, stored.id, stored.created
-            )
-        except Exception:  # a report the renderer cannot lay out is as good as gone
-            await db(storage.delete, stored.id)
-            raise HTTPException(status_code=404) from None
+        page = await asyncio.to_thread(render_page, report, stored.host, stored.id, stored.created)
         if page is None:  # stored under an older limit: kept, but not shown
             return no_report(stored.host, PRIVATE_HEADERS)
         return HTMLResponse(page, headers=PRIVATE_HEADERS)

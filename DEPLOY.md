@@ -31,7 +31,7 @@ fly volumes create data --size 2 --region sjc --scheduled-snapshots=false
 
 Expect: a prompt about creating one volume without a second for redundancy; answer yes (one machine is the point). `fly volumes list` then shows one volume named `data` in `sjc`.
 
-The disk must be at least three times the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, 500 MiB by default) with room to spare, because deleting a full store needs room for the database and a journal that measured up to three times the reports' size, so never raise the cap without the disk.
+The disk must be at least three times the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, 500 MiB by default) with room to spare, because deleting a full store was measured to need between two and three times the cap, for the database and its journal together, so never raise the cap without the disk.
 
 Fly turns scheduled snapshots on by default for a volume made with `fly volumes create`. The `scheduled_snapshots = false` line in `fly.toml` applies only when `fly deploy` creates the volume, which is why the flag is given here. A snapshot would keep reports longer than the 7 days the pages state, so check: `fly volumes show <id>` must show scheduled snapshots off (use the id from `fly volumes list`). For a volume that already exists, turn them off with:
 

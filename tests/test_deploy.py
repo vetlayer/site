@@ -211,9 +211,9 @@ def test_the_command_in_deploy_md_prints_what_the_text_says(tmp_path):
 
 DISK_SENTENCE = (
     "The disk must be at least three times the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, "
-    "500 MiB by default) with room to spare, because deleting a full store needs room for the "
-    "database and a journal that measured up to three times the reports' size, so never raise "
-    "the cap without the disk."
+    "500 MiB by default) with room to spare, because deleting a full store was measured to "
+    "need between two and three times the cap, for the database and its journal together, so "
+    "never raise the cap without the disk."
 )
 
 

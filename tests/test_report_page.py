@@ -155,6 +155,22 @@ def test_a_report_in_an_older_shape_is_a_page_or_the_gone_page_never_a_500(site,
         assert "This report is gone" in r.text
 
 
+def test_a_report_the_renderer_fails_on_is_an_error_page_and_is_not_deleted(site, monkeypatch):
+    """The fault is then ours, not the report's: the next deploy may show it again."""
+    app, client = site
+    rid = store(app, hostile_report())
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("hunter2")
+
+    with monkeypatch.context() as m:
+        m.setattr(app_module, "report_sections", broken)
+        r = client.get(f"/lint/{rid}")
+    assert r.status_code == 500 and "hunter2" not in r.text
+    assert_security_headers(r)
+    assert client.get(f"/lint/{rid}").status_code == 200
+
+
 # ---------------------------------------------------------------- hostile text
 
 
