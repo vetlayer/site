@@ -5,6 +5,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Vetlayer{% endblock %}</title>
+{%- set description = meta_description | default(home_description, true) %}
+<meta name="description" content="{{ description }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vetlayer">
+<meta property="og:title" content="{{ og_title | default(self.title(), true) }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:image" content="{{ preview_image }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ preview_alt }}">
+<meta name="twitter:card" content="summary_large_image">
+{%- if og_path %}
+<meta property="og:url" content="{{ site_url }}{{ og_path }}">
+{%- endif %}
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/site.css">
 <script src="/static/site.js" defer></script>

@@ -44,6 +44,27 @@ from vetlayer_site.storage import TTL_SECONDS, ReportTooLarge, Storage, StoredRe
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 
+# The one absolute base of every link a preview reads. A constant: never taken from a request.
+SITE_URL = "https://vetlayer.dev"
+PREVIEW_IMAGE = f"{SITE_URL}/static/preview.png"
+PREVIEW_ALT = "The Vetlayer mark, two bars, red over yellow, and the name Vetlayer on deep green."
+HOME_DESCRIPTION = (
+    "Vetlayer checks an MCP server's tool list against fourteen published design rules. "
+    "Paste a URL. No tool is called."
+)
+RULES_DESCRIPTION = (
+    "Fourteen design rules for MCP servers: how a tool list should be written for an agent, "
+    "and when the linter fires."
+)
+POSTS_DESCRIPTION = "Posts from Vetlayer about tools for agents."
+REPORT_TITLE = "A Vetlayer lint report"
+REPORT_DESCRIPTION = (
+    "One MCP server's tool list, checked against fourteen published design rules. "
+    "The link is unlisted."
+)
+# What the pages with nothing of their own to say (errors, thanks, could-not-lint) give a preview.
+GENERIC_PREVIEW = {"og_title": "Vetlayer", "meta_description": HOME_DESCRIPTION}
+
 ERROR_TITLES = {404: "Not found", 405: "Method not allowed", 500: "Something went wrong"}
 ERROR_TEXT = {
     404: "There is no page here.",
@@ -261,6 +282,12 @@ def create_app(
     )
     env = make_environment()
     env.globals["number_word"] = number_word
+    env.globals.update(
+        site_url=SITE_URL,
+        preview_image=PREVIEW_IMAGE,
+        preview_alt=PREVIEW_ALT,
+        home_description=HOME_DESCRIPTION,
+    )
     app.state.settings = settings
     app.state.env = env
     app.state.storage = storage
@@ -291,6 +318,7 @@ def create_app(
             status=status,
             title=ERROR_TITLES.get(status, "Error"),
             text=text or ERROR_TEXT.get(status, "The request could not be completed."),
+            **GENERIC_PREVIEW,
         )
         return HTMLResponse(html, status_code=status, headers=headers)
 
@@ -307,6 +335,11 @@ def create_app(
             example=example,
             page=rules_page,
             local_command=LOCAL_COMMAND,
+            **(
+                {"og_path": "/", "meta_description": HOME_DESCRIPTION}
+                if status == 200
+                else GENERIC_PREVIEW
+            ),
         )
         return HTMLResponse(html, status_code=status, headers=headers)
 
@@ -319,6 +352,7 @@ def create_app(
             too_large=too_large,
             command=f"{LOCAL_COMMAND} {LOCAL_COMMAND_TARGET}",
             form=FormState.build(**state),
+            **GENERIC_PREVIEW,
         )
         return HTMLResponse(html, status_code=status)
 
@@ -337,6 +371,9 @@ def create_app(
         title: str,
         meta: str,
         actions: list[tuple[str, str]],
+        description: str,
+        og_title: str,
+        og_path: str | None = None,
         current: str | None = None,
         report_id: str | None = None,
         expires: str | None = None,
@@ -348,6 +385,9 @@ def create_app(
         html = env.get_template("report.html").render(
             sections=sections,
             title=title,
+            meta_description=description,
+            og_title=og_title,
+            og_path=og_path,
             current=current,
             report_id=report_id,
             expires=expires,
@@ -371,13 +411,15 @@ def create_app(
                 ("Download JSON", f"/lint/{report_id}/report.json"),
                 ("Copy as Markdown", f"/lint/{report_id}/report.md"),
             ],
+            description=REPORT_DESCRIPTION,
+            og_title=REPORT_TITLE,
             report_id=report_id,
             expires=expires,
         )
         return None if len(page) > MAX_PAGE_BYTES else page
 
     def report_gone() -> HTMLResponse:
-        html = env.get_template("report_gone.html").render(form=FormState())
+        html = env.get_template("report_gone.html").render(form=FormState(), **GENERIC_PREVIEW)
         return HTMLResponse(html, status_code=404)
 
     def peer_key(request: Request) -> str:
@@ -427,11 +469,13 @@ def create_app(
             results=example.results,
             has_write_up="design-rules" in posts_by_slug,
             current="rules",
+            og_path="/rules",
+            meta_description=RULES_DESCRIPTION,
         )
 
     @app.get("/posts", response_class=HTMLResponse)
     async def post_list() -> HTMLResponse:
-        return page("posts.html", posts=posts)
+        return page("posts.html", posts=posts, og_path="/posts", meta_description=POSTS_DESCRIPTION)
 
     @app.get("/posts/{slug}", response_class=HTMLResponse)
     async def post_detail(slug: str) -> HTMLResponse:
@@ -440,7 +484,12 @@ def create_app(
         if post is None:
             raise HTTPException(status_code=404)
         return page(
-            "page.html", title=post.title, heading=post.title, date=post.date, body=post.html
+            "page.html",
+            title=post.title,
+            heading=post.title,
+            date=post.date,
+            body=post.html,
+            meta_description=post.description or HOME_DESCRIPTION,
         )
 
     @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
@@ -546,6 +595,12 @@ def create_app(
             ("Download JSON", "/example/report.json"),
             ("Copy as Markdown", "/example/report.md"),
         ],
+        description=(
+            f"The lint report of a made-up bike shop server with {number_word(example.tools)} "
+            "tools, written to break the rules."
+        ),
+        og_title=f"{example.server}: Vetlayer lint report",
+        og_path="/example",
         current="example",
     )
 
@@ -642,7 +697,7 @@ def create_app(
         if wait > 0:
             return retry_page(429, UPDATES_LIMITED, wait)
         await db(storage.add_update, email, host)
-        return page("thanks.html")
+        return page("thanks.html", **GENERIC_PREVIEW)
 
     app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")
     app.add_middleware(SecurityHeadersMiddleware)
