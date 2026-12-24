@@ -29,7 +29,7 @@ def render_markdown(text: str) -> str:
 SEVERITIES = ("critical", "warning", "info")
 CHECKED_FROM = ("a tool list", "a recorded session", "your playbooks")
 RULE_KEYS = {"When it fires": "fires", "Severity": "severities", "Checked from": "checked_from"}
-RULE_LINE = re.compile(r"\*\*R(\d+)\. (.+?)\.\*\*(?: (.+))?")
+RULE_LINE = re.compile(r"\*\*R(\d+)\. (.*?)\.\*\*(?: (.+))?")
 BULLET = re.compile(r"- ([^:]+):(?: (.*))?")
 
 
@@ -73,8 +73,15 @@ def _finish_rule(draft: dict[str, Any]) -> RuleText:
     for key, label in (("severities", "Severity"), ("checked_from", "Checked from")):
         if key not in draft:
             raise RulesError(f"{rid}: missing '{label}' (rule starts at line {draft['line']})")
+    if not draft["title"].strip():
+        raise RulesError(f"{rid}: the title is empty (line {draft['line']})")
     if not draft["principle"]:
         raise RulesError(f"{rid}: no principle sentence after the title (line {draft['line']})")
+    if draft.get("checked_from") == "a tool list" and "fires" not in draft:
+        raise RulesError(
+            f"{rid}: checked from a tool list, so it needs a 'When it fires' line "
+            f"(rule starts at line {draft['line']})"
+        )
     return RuleText(
         id=rid,
         title=draft["title"],
@@ -121,6 +128,8 @@ def load_rules(text: str) -> RulesPage:
             name = line[3:].strip()
             if name == "":
                 raise RulesError(f"line {number}: a group needs a name")
+            if any(name == other for other, _ in groups):
+                raise RulesError(f"line {number}: group {name!r} appears twice")
             groups.append((name, []))
         elif line.startswith("**"):
             close()
@@ -128,6 +137,8 @@ def load_rules(text: str) -> RulesPage:
             if match is None:
                 raise RulesError(f"line {number}: not a rule line: {line[:40]!r}")
             rid = f"R{int(match.group(1))}"
+            if match.group(1) != str(int(match.group(1))):
+                raise RulesError(f"line {number}: R{match.group(1)} must be written {rid}")
             if not groups:
                 raise RulesError(f"line {number}: {rid} is outside a group")
             if rid in seen:
@@ -156,10 +167,14 @@ def load_rules(text: str) -> RulesPage:
                 raise RulesError(f"line {number}: {draft['id']}: {key!r} is empty")
             if field == "severities":
                 levels = tuple(s.strip() for s in value.split(","))
-                for level in levels:
+                for index, level in enumerate(levels):
                     if level not in SEVERITIES:
                         raise RulesError(
                             f"line {number}: {draft['id']}: unknown severity {level!r}"
+                        )
+                    if level in levels[:index]:
+                        raise RulesError(
+                            f"line {number}: {draft['id']}: severity {level!r} appears twice"
                         )
                 draft[field] = levels
             elif field == "checked_from" and value not in CHECKED_FROM:
@@ -175,6 +190,8 @@ def load_rules(text: str) -> RulesPage:
         raise RulesError("line 1: the file must start with a '# ' title")
     if lead is None:
         raise RulesError("the lead sentence is missing after the title")
+    if not groups:
+        raise RulesError("the file has no groups: add a '## ' group of rules")
     for name, rules in groups:
         if not rules:
             raise RulesError(f"group {name!r} has no rules")

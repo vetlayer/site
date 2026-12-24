@@ -217,15 +217,34 @@ def test_a_rule_is_never_hidden(html):
 
 
 def test_text_from_the_file_is_escaped(content_dir):
-    text = (
-        "# T <i>\n\nLead <b>x</b>.\n\n## G <u>\n\n**R1. A <script>.** Principle <img src=x>.\n\n"
-        "- When it fires: Fires <svg onload=x>.\n- Severity: critical\n- Checked from: a tool list\n"
-    )
-    (content_dir / "rules.md").write_text(text)
+    path = content_dir / "rules.md"
+    text = path.read_text()
+    for old, new in (
+        ("# Fourteen design rules for MCP servers", "# T <i>"),
+        ("Each rule says how", "Lead <b>x</b>. Each rule says how"),
+        ("## The surface", "## G <u>"),
+        ("Tools are tasks, not endpoints.**", "A <script>.**"),
+        ("Agents reason in tasks, not resources.", "Principle <img src=x>."),
+        ("Fires when more than half", "Fires <svg onload=x> when more than half"),
+    ):
+        assert old in text
+        text = text.replace(old, new, 1)
+    path.write_text(text)
     html = make_client(content_dir).get("/rules").text
     for raw in ("<i>", "<b>", "<u>", "<script>", "<img", "<svg onload"):
         assert raw not in html, raw
-    assert "A &lt;script&gt;" in html and "Fires &lt;svg onload=x&gt;." in html
+    assert "A &lt;script&gt;" in html and "Fires &lt;svg onload=x&gt; when" in html
+
+
+def test_a_rule_the_linter_runs_that_the_page_lacks_stops_startup(content_dir, data_dir):
+    from vetlayer.rules import RULES
+
+    path = content_dir / "rules.md"
+    text = path.read_text()
+    assert "R11" in {r.id for r in RULES}
+    path.write_text(text[: text.index("**R11.")])  # the page ends at R10
+    with pytest.raises(RulesError, match="R11.*missing"):
+        create_app(Settings(content_dir=content_dir, data_dir=data_dir))
 
 
 def test_a_tool_list_rule_the_linter_does_not_run_stops_startup(content_dir, data_dir):
@@ -257,3 +276,29 @@ def test_rules_is_marked_current_in_the_header(client):
 def test_the_page_uses_the_layout_and_no_inline_style(html):
     assert '<link rel="stylesheet" href="/static/site.css">' in html
     assert "style=" not in html
+
+
+def test_the_fourteen_articles_of_the_rules_mockup_match_rules_md():
+    """The mockup is the spec: its text, severities and 'Checked from' equal the file's."""
+    from tests.conftest import REAL_CONTENT
+    from tests.test_design import ROOT
+    from vetlayer_site.content import load_rules
+
+    parser = Rules()
+    parser.feed((ROOT / "design" / "mockups" / "rules.html").read_text())
+    mock = parser.articles
+    rules = [r for g in load_rules((REAL_CONTENT / "rules.md").read_text()).groups for r in g.rules]
+    assert len(mock) == 14 and list(mock) == [r.id.lower() for r in rules]
+    for rule in rules:
+        a = mock[rule.id.lower()]
+        assert a["parts"]["rn"] == rule.id
+        assert a["parts"]["h3"] == rule.title
+        assert a["parts"]["rp"] == rule.principle
+        assert a["parts"].get("rf") == rule.fires, rule.id
+        assert [t.lower() for _, t in a["chips"][: len(rule.severities)]] == list(rule.severities)
+        if rule.checked_from == "a tool list":
+            assert a["parts"]["dt"].endswith("On bikeshop"), rule.id
+        else:
+            assert a["parts"]["dt"].endswith("Checked from"), rule.id
+            expect = "Your playbooks" if rule.checked_from == "your playbooks" else "A recorded session"
+            assert a["dds"][-1] == expect, rule.id

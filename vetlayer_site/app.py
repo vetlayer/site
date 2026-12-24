@@ -247,6 +247,10 @@ def create_app(
                 raise RulesError(
                     f"{rule.id} is checked from a tool list, but the linter does not run it"
                 )
+    on_page = {rule.id for group in rules_page.groups for rule in group.rules}
+    for rule_id in example.results:
+        if rule_id not in on_page:
+            raise RulesError(f"{rule_id} is run by the linter, but missing from the rules page")
     example_html = wrap_report(to_html(example.report))
     posts = load_posts(settings.content_dir / "posts")
     posts_by_slug = {post.slug: post for post in posts}

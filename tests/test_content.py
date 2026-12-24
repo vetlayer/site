@@ -93,6 +93,14 @@ BAD = {
     "bullet outside a rule": (break_rules("## First group\n", "## First group\n\n- Severity: critical\n"), "line"),
     "a rule with no principle": (break_rules("**R1. One.** Principle one.", "**R1. One.**"), "R1"),
     "an empty group": (GOOD + "\n## Empty group\n", "Empty group"),
+    "a tool list rule with no 'When it fires'": (break_rules("- When it fires: Fires when one.\n", ""), "R1.*When it fires"),
+    "a repeated severity": (break_rules("- Severity: warning, critical\n", "- Severity: critical, critical\n"), "line 1[0-9]: R2.*critical.*twice"),
+    "an empty title": (break_rules("**R1. One.**", "**R1. .**"), "R1: the title is empty.*line 7"),
+    "a title of spaces": (break_rules("**R1. One.**", "**R1.   .**"), "R1: the title is empty.*line 7"),
+    "no groups at all": ("# Title\n\nThe lead.\n", "no groups"),
+    "two groups with one name": (break_rules("## Second group", "## First group"), "line 18: group .First group. appears twice"),
+    "R01": (break_rules("**R1. One.**", "**R01. One.**"), "line 7.*R01"),
+    "R001": (break_rules("**R3. Three.**", "**R003. Three.**"), "line 20: R003"),
 }  # fmt: skip
 
 
