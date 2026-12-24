@@ -634,6 +634,6 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   a { color: var(--ink); }
 
   /* no finding is cut across pages when it is shorter than one; a heading stays with its text */
-  .sub, .rec-row, .tool, .steps li, .panel, .digest, .strip, .rec-body > *, .tool-body .finds li, .ev tr, .cmd, .mail, .closing .next { break-inside: avoid; }
+  .sub, .rec-row, .tool, .steps li, .panel, .digest, .strip, .rec-body > :not(.more-rows, .ev), .tool-body .finds li, .ev tr, .cmd, .mail, .closing .next { break-inside: avoid; }
   h1, h2, h3, .k, summary, .views-head, .sub { break-after: avoid; }
 }

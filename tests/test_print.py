@@ -90,13 +90,15 @@ def hides(d: dict[str, str]) -> str | None:
         if (
             (prop == "display" and v == "none")
             or (prop == "visibility" and v in {"hidden", "collapse"})
-            or (prop == "opacity" and v in {"0", "0.0", "0%"})
+            or (prop == "opacity" and float(v.rstrip("%") or 0) / (100 if "%" in v else 1) < 1)
+            or (prop in {"max-height", "max-width"} and v != "none")
+            or (prop in {"overflow", "overflow-x", "overflow-y"} and v in {"hidden", "clip"})
             or (
                 prop in {"height", "max-height", "width", "max-width", "font-size", "line-height"}
                 and v in zero
             )
             or (prop == "content-visibility" and v == "hidden")
-            or (prop == "color" and v == "transparent")
+            or (prop == "color" and v.lower() in {"transparent", "white", "#fff", "#ffffff"})
             or (prop in {"clip", "clip-path"} and v not in {"auto", "none"})
             or (prop == "transform" and "scale(0" in v)
             or (prop == "text-indent" and v.startswith("-"))
@@ -231,7 +233,7 @@ def test_no_finding_is_cut_across_pages_and_headings_stay_with_what_follows():
         if d.get("break-inside") == "avoid" or d.get("page-break-inside") == "avoid"
     }
     assert {
-        ".rec-row", ".tool", ".steps li", ".panel", ".digest", ".strip", ".rec-body > *", ".sub",
+        ".rec-row", ".tool", ".steps li", ".panel", ".digest", ".strip", ".rec-body > :not(.more-rows, .ev)", ".sub",
         ".tool-body .finds li", ".ev tr", ".cmd", ".mail", ".closing .next",
     } <= avoid  # fmt: skip
     for sel in ("h1", "h2", "h3", ".k", ".views-head", ".sub"):
@@ -267,3 +269,32 @@ def test_the_markup_has_what_the_print_rules_name():
         assert cls in classes_in(html), cls
     assert "<details" in html and "<summary" in html
     assert re.search(r'class="chip c-\w+"><svg[^>]*>.*?</svg><span class="vh">', html)
+
+
+@pytest.mark.parametrize(
+    "d",
+    [
+        {"opacity": ".0"},
+        {"opacity": "0.01"},
+        {"opacity": "50%"},
+        {"color": "#fff"},
+        {"max-height": "1px"},
+        {"overflow": "hidden"},
+    ],
+)
+def test_a_nearly_invisible_thing_counts_as_hidden(d):
+    assert hides(d)
+
+
+@pytest.mark.parametrize("d", [{"opacity": "1"}, {"overflow": "visible"}, {"color": "#10231C"}])
+def test_a_visible_thing_does_not_count_as_hidden(d):
+    assert hides(d) is None
+
+
+def test_a_long_list_or_table_may_break_across_pages_between_its_rows():
+    """Kept whole, the "Show the other 99" names or a long table jump to the next page and leave
+    most of a page empty. A row is still never cut."""
+    whole = {s for _, sels, d in RULES for s in sels if d.get("break-inside") == "avoid"}
+    assert ".rec-body > :not(.more-rows, .ev)" in whole
+    assert ".rec-body > *" not in whole and not {".more-rows", ".ev"} & whole
+    assert ".ev tr" in whole
