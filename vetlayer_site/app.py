@@ -38,7 +38,7 @@ from vetlayer_site.runner import (
     RunSlots,
     run_lint,
 )
-from vetlayer_site.security import SECURITY_HEADERS, SecurityHeadersMiddleware
+from vetlayer_site.security import SecurityHeadersMiddleware, with_security_headers
 from vetlayer_site.settings import Settings
 from vetlayer_site.storage import TTL_SECONDS, ReportTooLarge, Storage, StoredReport, valid_email
 
@@ -450,7 +450,7 @@ def create_app(
     async def server_error(request: Request, exc: Exception) -> Response:
         # Starlette runs this handler outside user middleware, so add the headers here too.
         response = error_page(500)
-        for name, value in SECURITY_HEADERS:
+        for name, value in with_security_headers([], request.url.path):
             response.headers[name.decode()] = value.decode()
         return response
 
@@ -491,6 +491,11 @@ def create_app(
             body=post.html,
             meta_description=post.description or HOME_DESCRIPTION,
         )
+
+    @app.api_route("/robots.txt", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    async def robots() -> Response:
+        # Crawlers are asked to stay out of /lint/. No sitemap, and nothing that names a report.
+        return PlainTextResponse("User-agent: *\nDisallow: /lint/\n")
 
     @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
     async def healthz() -> Response:
