@@ -769,3 +769,133 @@ def test_the_password_field_never_has_a_value_in_any_state(pages):
     for name, r in pages.items():
         (field,) = [a for t, a in parse(r.text).tags if a.get("name") == "header_value"]
         assert "value" not in field, name
+
+
+# ---------------------------------------------------------------- the echo rule, through the route (E)
+
+TOKEN = "ZebraLampPaperKite"
+ENCODED = "a b+c/9secret"
+
+
+def runs_of_eight(secret: str):
+    low = secret.lower()
+    return {low[i : i + 8] for i in range(len(low) - 7)}
+
+
+def assert_no_part_of(html: str, secret: str) -> None:
+    page = html.lower()
+    for run in runs_of_eight(secret):
+        assert run not in page, run
+
+
+def box_value(html: str):
+    return form_state(html)["url"].get("value")
+
+
+ECHO_CASES = [
+    ("path", f"https://shop.example/{TOKEN}", f"Bearer {TOKEN}", "Authorization"),
+    ("query", f"https://shop.example/mcp?k={TOKEN}", f"Bearer {TOKEN}", "Authorization"),
+    ("http", f"http://shop.example/{TOKEN}", f"Bearer {TOKEN}", "Authorization"),
+    ("basic", f"https://shop.example/{TOKEN}", f"Basic {TOKEN}", "Authorization"),
+    ("crlf", f"https://shop.example/{TOKEN}", f"Bearer {TOKEN}\r\nX: 1", "Authorization"),
+    ("host", f"https://{TOKEN}.example/mcp", f"Bearer {TOKEN}", "Authorization"),
+    ("twelve", f"https://shop.example/{TOKEN[:12]}", f"Bearer {TOKEN}", "Authorization"),
+    ("plus", "https://shop.example/mcp?k=my+secret+val", "my secret val", "Authorization"),
+    ("api-key", f"https://shop.example/{TOKEN}", TOKEN, "X-API-Key"),
+]
+
+
+def times_encoded(text: str, n: int) -> str:
+    from urllib.parse import quote
+
+    for _ in range(n):
+        text = quote(text, safe="")
+    return text
+
+
+@pytest.mark.parametrize(
+    ("url", "value", "name"),
+    [(u, v, n) for _, u, v, n in ECHO_CASES]
+    + [
+        (f"https://shop.example/{times_encoded(ENCODED, n)}", ENCODED, "Authorization")
+        for n in (1, 2, 3, 4)
+    ],
+)
+def test_the_box_is_empty_when_any_decoded_form_holds_the_value(make, url, value, name):
+    _, client = make(saying(SENTENCES["connect"]))
+    r = lint(client, url=url, name=name, value=value)
+    assert r.status_code in (400, 502)
+    assert box_value(r.text) is None
+    assert_no_part_of(r.text, value.split()[-1] if TOKEN in value else "9secret")
+
+
+def test_a_normal_failed_run_keeps_an_unrelated_address(make):
+    _, client = make(saying(SENTENCES["connect"]))
+    url = "https://mcp.example.com/mcp"
+    r = lint(client, url=url, name="Authorization", value=f"Bearer {TOKEN}")
+    assert r.status_code == 502
+    assert box_value(r.text) == url
+    r = lint(
+        client, url="https://shop.example/other/path", name="Authorization", value=f"Bearer {TOKEN}"
+    )
+    assert box_value(r.text) == "https://shop.example/other/path"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://user:hunter2pw%40s.example/mcp",
+        "http://user:hunter2pw%40s.example/mcp",
+        "https://s.example/?u=https://user:hunter2pw%40x/",
+        "https://s.example/?u=https://user:hunter2pw%2540x/",
+    ],
+)
+def test_an_at_sign_in_any_decoded_form_blanks_the_box(make, url):
+    _, client = make(saying(SENTENCES["connect"]))
+    r = lint(client, url=url)
+    assert r.status_code in (400, 502)
+    assert box_value(r.text) is None
+    assert "hunter2pw" not in r.text
+
+
+def test_the_could_not_lint_title_and_heading_do_not_print_a_host_that_holds_the_value(make):
+    _, client = make(saying(SENTENCES["connect"]))
+    r = lint(client, url=f"https://{TOKEN}.example/mcp", name="Authorization", value=TOKEN)
+    assert r.status_code == 502
+    assert "<title>Could not lint that server</title>" in r.text
+    assert '<h1 class="h1 sm">Could not lint that server</h1>' in r.text
+    assert_no_part_of(r.text, TOKEN)
+
+
+def test_the_could_not_lint_page_keeps_an_ordinary_host(make):
+    _, client = make(saying(SENTENCES["connect"]))
+    r = lint(client, url="https://shop.example/mcp", name="Authorization", value=TOKEN)
+    assert "<title>Could not lint shop.example</title>" in r.text
+
+
+def test_the_servers_error_sentence_never_holds_the_value(make):
+    sentence = f"Could not connect to https://shop.example. {TOKEN} is wrong."
+    _, client = make(saying(sentence))
+    r = lint(client, url="https://shop.example/mcp", name="Authorization", value=f"Bearer {TOKEN}")
+    assert_no_part_of(r.text, TOKEN)
+
+
+def test_the_form_sentences_never_hold_the_value(make):
+    _, client = make()
+    for url in (f"ftp://{TOKEN}.example/", f"https://{TOKEN}@x.example/", f"https:///{TOKEN}"):
+        r = lint(client, url=url, name="Authorization", value=f"Bearer {TOKEN}")
+        assert r.status_code == 400
+        assert_no_part_of(r.text, TOKEN)
+
+
+def test_a_long_address_and_a_long_header_value_are_judged_quickly():
+    import time
+
+    url = "https://shop.example/" + "ab/" * 675 + "xx"  # 2048 characters
+    value = "Bearer " + "x7Qk" * 1024
+    start = time.perf_counter()
+    for _ in range(3):
+        echoable_url(url, value)
+        echoable_url("https://shop.example/" + "%25" * 600, value)
+    assert (time.perf_counter() - start) / 6 < 0.1
+    assert len(url) <= guards.MAX_URL_LENGTH and len(value) >= 4096

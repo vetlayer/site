@@ -22,7 +22,7 @@ from jinja2 import Environment, FileSystemLoader
 from starlette.exceptions import HTTPException
 from vetlayer.render import Report, to_html
 
-from vetlayer_site import guards
+from vetlayer_site import guards, lint_child
 from vetlayer_site.badge import render_badge, render_not_enabled
 from vetlayer_site.content import RulesError, load_posts, load_rules
 from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
@@ -89,23 +89,48 @@ def refused_with_status(sentence: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+_DECODE_ROUNDS = 3
+
+
+def _decoded_forms(text: str) -> list[str] | None:
+    """The text, then up to three rounds of percent-decoding, each form also with "+" read as a
+    space. None if the text would still change after the third round."""
+    forms = [text]
+    current = text
+    for _ in range(_DECODE_ROUNDS):
+        current = unquote(current)
+        forms.append(current)
+    if unquote(current) != current:
+        return None
+    return forms + [f.replace("+", " ") for f in forms if "+" in f]
+
+
 def echoable_url(text: str, header_value: str) -> str:
     """What may be written back into the address box, or "" for nothing.
 
-    Blank when the header value (stripped, if there is one) occurs in the text, as typed or
-    percent-decoded, or when the text may hold a user name or password ("@"), is longer than a
-    URL may be, or is not printable ASCII.
+    Blank when the text is longer than a URL may be or is not printable ASCII (checked first, so
+    no unlimited work is done), when it needs more than three rounds of decoding, when any
+    decoded form (see `_decoded_forms`) may hold a user name or password ("@"), or when the
+    header value, or a run of its credential, occurs in any of them (the check that throws a
+    report away: `lint_child.echoes_header_value`).
     """
-    secret = header_value.strip()
-    if secret:
-        decoded = unquote(text)
-        if any(secret in t for t in (text, decoded, unquote(decoded))):
-            return ""
-    if "@" in text or len(text) > guards.MAX_URL_LENGTH:
+    if len(text) > guards.MAX_URL_LENGTH:
         return ""
     if not all(" " <= c <= "~" for c in text):
         return ""
+    forms = _decoded_forms(text)
+    if forms is None or any("@" in f for f in forms):
+        return ""
+    if header_value.strip(" \t") and lint_child.echoes_header_value(forms, header_value):
+        return ""
     return text
+
+
+def shown_only_if_clean(words: str, header_value: str) -> str | None:
+    """`words`, or None if it holds the header value or a run of its credential."""
+    if header_value.strip(" \t") and lint_child.echoes_header_value([words], header_value):
+        return None
+    return words
 
 
 @dataclass(frozen=True)
@@ -384,9 +409,10 @@ def create_app(
         try:
             target = parse_target(typed)
         except Refused as refused:
+            sentence = URL_SENTENCES.get(str(refused), str(refused))
             return landing(
                 400,
-                error=URL_SENTENCES.get(str(refused), str(refused)),
+                error=shown_only_if_clean(sentence, secret) or lint_child.COULD_NOT_RUN,
                 bad_url=True,
                 url=echoable_url(typed, secret),
             )
@@ -394,7 +420,8 @@ def create_app(
         try:
             header = header_from_form(name, secret)
         except Refused as refused:
-            return landing(400, error=str(refused), url=kept, header_open=True, header_name=name)
+            sentence = shown_only_if_clean(str(refused), secret) or lint_child.COULD_NOT_RUN
+            return landing(400, error=sentence, url=kept, header_open=True, header_name=name)
         if not app.state.slots.try_acquire():
             return retry_page(503, BUSY, 10)
         try:
@@ -412,9 +439,11 @@ def create_app(
                     target, header, command=lint_command, timeout_s=run_timeout_s
                 )
             except RunError as err:
+                host = shown_only_if_clean(target.host, secret) or "that server"
+                sentence = shown_only_if_clean(err.sentence, secret) or lint_child.COULD_NOT_RUN
                 return could_not_lint(
-                    target.host,
-                    err.sentence,
+                    host,
+                    sentence,
                     err.status,
                     url=kept,
                     header_open=refused_with_status(err.sentence) is not None,
