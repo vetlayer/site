@@ -678,7 +678,7 @@ def test_every_site_sentence_fits_the_runner_bound_with_the_longest_origin():
     assert longest > 300  # the case this guards: a bound of 300 refused a real sentence
 
 
-# ---------------------------------------------------------------- the messages of vetlayer 06cf3a4
+# ---------------------------------------------------------------- the messages of vetlayer 0f85477
 
 
 def _guard_failure(label, **flags):
