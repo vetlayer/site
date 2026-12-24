@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from vetlayer_site.settings import Settings
+from vetlayer_site.storage import DEFAULT_MAX_BYTES
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -121,7 +122,7 @@ def test_deploy_guide_names_every_command_and_the_one_machine_rule():
     for command in (
         "fly auth login",
         "fly launch --copy-config --no-deploy --ha=false --name vetlayer-site --region sjc",
-        "fly volumes create data --size 1 --region sjc --scheduled-snapshots=false",
+        "fly volumes create data --size 2 --region sjc --scheduled-snapshots=false",
         "fly secrets set",
         "fly deploy --ha=false",
         "fly scale count 1",
@@ -207,3 +208,31 @@ def test_the_command_in_deploy_md_prints_what_the_text_says(tmp_path):
     assert "ValueError: VETLAYER_SITE_BADGE_HOSTS: 'shop.example:8443' is not a bare host" in (
         bad.stderr
     )
+
+
+DISK_SENTENCE = (
+    "The disk must be at least twice the store cap (`VETLAYER_SITE_MAX_STORE_BYTES`, 500 MiB by "
+    "default) with room to spare, because deleting a full store needs about as much again for the "
+    "database's journal, so never raise the cap without the disk."
+)
+
+
+def test_the_disk_is_2_gb_in_fly_toml_and_in_the_create_command():
+    assert _fly()["mounts"][0]["initial_size"] == "2gb"
+    create = re.search(r"^fly volumes create data --size (\d+) ", _read("DEPLOY.md"), re.MULTILINE)
+    assert create and create.group(1) == "2"
+    assert _fly()["vm"][0]["memory"] == "1gb"  # memory is a different setting and stays
+
+
+def test_the_disk_is_more_than_twice_the_store_cap():
+    size = _fly()["mounts"][0]["initial_size"]
+    assert size.endswith("gb")
+    disk = int(size[:-2]) * 1024**3
+    cap = int(_fly().get("env", {}).get("VETLAYER_SITE_MAX_STORE_BYTES", DEFAULT_MAX_BYTES))
+    assert disk > 2 * cap, "raise the disk before the cap"
+    create = re.search(r"--size (\d+) ", _read("DEPLOY.md"))
+    assert create and int(create.group(1)) * 1024**3 == disk  # the two sizes agree
+
+
+def test_deploy_md_says_the_disk_must_be_twice_the_cap():
+    assert DISK_SENTENCE in _read("DEPLOY.md")
