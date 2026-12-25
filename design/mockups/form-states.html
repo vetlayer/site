@@ -471,7 +471,7 @@ details[open]>summary .chev{transform:rotate(-135deg);margin-top:4px}
 <div class="ask-foot"><p>One public https MCP server URL. A run takes a few seconds and never calls a tool. Or <a href="#local">run it locally</a>.</p>
 <details class="hdr"><summary>Send a header with this run</summary><div class="hdr-in"><select class="field" aria-label="Header"><option>Authorization</option><option>X-API-Key</option></select><input class="field" type="password" aria-label="Header value" placeholder="Header value"><p>Used for this one run. Never logged, never stored.</p></div></details></div>
 </form></section>
-<section><p class="k">Run it locally, with the options open and a header ticked</p><div class="local" style="margin-top:0"><h3 class="h3">Run it locally</h3>
+<section><p class="k">Run it locally, with the options open and a header checked</p><div class="local" style="margin-top:0"><h3 class="h3">Run it locally</h3>
 <div class="cmd"><pre><span class="p">$ </span>uvx vetlayer lint <span class="a a-url">--url https://mcp.example.com/mcp</span><span class="a a-stdio">--stdio "python server.py"</span><span class="a a-file">--file tools-list.json</span><span class="a a-header"> --header "Authorization: Bearer $TOKEN"</span><span class="a a-warn"> --fail-on warning</span><span class="a a-json"> --format json</span><span class="a a-md"> --format markdown</span><span class="a a-html"> --format html</span></pre><button class="copy" type="button">Copy</button></div>
 <details class="hdr optsb" open><summary>Add options to this command</summary><div class="builder"><fieldset><legend>What to lint</legend>
 <label><input type="radio" name="src" class="s-url" checked> A server URL</label>

@@ -43,7 +43,7 @@ class RunError(Exception):
 
 class RunSlots:
     """At most `max_concurrent` runs at once. `try_acquire` never waits: when full, the caller
-    answers 503 straight away instead of queuing."""
+    answers 503 right away instead of queuing."""
 
     def __init__(self, max_concurrent: int) -> None:
         if max_concurrent < 1:

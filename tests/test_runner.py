@@ -239,7 +239,7 @@ def test_default_command_is_the_isolated_module():
 # ---------------------------------------------------------------- slots
 
 
-def test_slots_refuse_straight_away_when_full():
+def test_slots_refuse_right_away_when_full():
     slots = RunSlots(2)
     assert slots.try_acquire() and slots.try_acquire()
     assert slots.try_acquire() is False

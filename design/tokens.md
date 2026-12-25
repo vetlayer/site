@@ -170,7 +170,7 @@ on `--sheet2`. "Needs a session" has no fill, a 1px `--line2` border and regular
 
 ## Components
 
-Each is drawn in the mockup named in brackets.
+Each is drawn in the mockup named in parentheses.
 
 **Header** (all pages). Pine, 60px tall. The mark and name on the left. On the right: Lint a
 server, Rules, Example report, GitHub. The current page is underlined. No Posts link until
@@ -189,7 +189,7 @@ order is: label, input, the option, the button, the helper sentence, so the opti
 the input it belongs to. An error is one bold `--crit` sentence with the critical sign,
 directly under the input; a bad address also gives the input a `--crit` border. While a run is
 in progress the button is off and reads "Reading the tool list", and one bold sentence under the
-input says what is happening. The page cannot know how far the run has got, so it shows no
+input says what is happening. The page cannot know how far along the run is, so it shows no
 steps or progress. This state comes from the site's one script; without it the form just posts.
 
 **Report card** (landing). One finding as a small card: chip and tool name, rule id and title,
@@ -210,7 +210,7 @@ name above each answer.
 mono. Under it "Add options to this command", closed by default, in the same style as the
 header option. Open, it shows three groups: What to lint (a server URL, a local server command,
 a saved tool list), Options (send a header, fail on warnings too), Output (text, JSON, Markdown,
-HTML). Ticking one changes the command above. This is done with CSS alone (`:has()` on the
+HTML). Checking one changes the command above. This is done with CSS alone (`:has()` on the
 inputs). The Copy button is added by the site's one script; without the script there is no
 button and the block selects whole on one click.
 

@@ -207,7 +207,7 @@ def test_header_checks_run_before_a_slot_or_the_limiter_is_used(make, tmp_path):
     assert report_id(lint(client))  # the visitor's minute was not used up
 
 
-def test_busy_is_503_straight_away_and_does_not_use_the_visitors_minute(make, tmp_path):
+def test_busy_is_503_right_away_and_does_not_use_the_visitors_minute(make, tmp_path):
     count = tmp_path / "count"
     app, client = make(fake("count", count), max_concurrent=1)
     assert app.state.slots.try_acquire()
