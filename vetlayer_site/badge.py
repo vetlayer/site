@@ -46,7 +46,7 @@ def _text_width(text: str) -> int:
 
 
 def render_not_enabled() -> str:
-    """The badge of a host that has no badge: the same grey as "not linted"."""
+    """The badge of a host that has no badge: the same gray as "not linted"."""
     return _render("not enabled", FILL_UNKNOWN)
 
 
@@ -74,9 +74,9 @@ def _render(message: str, fill: str) -> str:
     # Inline badges share one id space. The id is the width, so an equal id is an equal shape.
     clip = f"c{total}"
 
-    def text(centre: int, length: int, content: str) -> str:
+    def text(center: int, length: int, content: str) -> str:
         return (
-            f'<text x="{_tenths(centre)}" y="14" textLength="{_tenths(length)}" '
+            f'<text x="{_tenths(center)}" y="14" textLength="{_tenths(length)}" '
             f'lengthAdjust="spacingAndGlyphs">{content}</text>'
         )
 
@@ -87,7 +87,7 @@ def _render(message: str, fill: str) -> str:
         f'<clipPath id="{clip}">'
         f'<rect width="{_tenths(total)}" height="{HEIGHT}" rx="3"/></clipPath>'
         f'<g clip-path="url(#{clip})">'
-        # the message colour fills the whole badge and the label sits on it: no seam shows
+        # the message color fills the whole badge and the label sits on it: no seam shows
         # between the two where the edge falls inside a pixel
         f'<rect width="{_tenths(total)}" height="{HEIGHT}" fill="{fill}"/>'
         f'<rect width="{_tenths(label_box)}" height="{HEIGHT}" fill="{LABEL_FILL}"/></g>'

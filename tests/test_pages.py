@@ -107,8 +107,8 @@ def test_home_form_fields(client):
 
 def test_home_labels_every_field(client):
     page = parse(client.get("/").text)
-    labelled = {a["for"] for t, a in page.tags if t == "label" and "for" in a}
-    assert labelled == {"url", "em"}
+    labeled = {a["for"] for t, a in page.tags if t == "label" and "for" in a}
+    assert labeled == {"url", "em"}
     for t, a in page.tags:
         if t in {"input", "select"} and a.get("name") in {"header_name", "header_value"}:
             assert a.get("aria-label")

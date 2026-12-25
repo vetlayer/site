@@ -7,7 +7,7 @@ Run as `python -I -m vetlayer_site.lint_child`. The parent writes one JSON objec
 The request comes on stdin and never on argv, because other processes can read argv and the
 header is a credential. This process holds the only copy of it that is not in the parent.
 
-Defences, in order:
+Defenses, in order:
 1. a memory limit (Linux), so a huge or compressed answer kills this process and not the site;
 2. a connect guard that checks the address of EVERY connection at the moment it is made, which
    closes DNS rebinding: the name may have resolved to a public address a moment ago;

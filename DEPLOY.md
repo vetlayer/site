@@ -14,7 +14,7 @@ These commands need the laptop; run them from the repository. The steps are in [
 fly certs add vetlayer.dev
 ```
 
-It prints the A and AAAA records. Create both at the apex (`vetlayer.dev`, no `www`) with the values it prints. At Cloudflare, set them to "DNS only" (the grey cloud, not the orange one).
+It prints the A and AAAA records. Create both at the apex (`vetlayer.dev`, no `www`) with the values it prints. At Cloudflare, set them to "DNS only" (the gray cloud, not the orange one).
 
 ```
 fly certs check vetlayer.dev
@@ -162,7 +162,7 @@ fly certs check vetlayer.dev
 
 Expect: `fly certs add` prints the A and AAAA records (and possibly an AAAA/CNAME for validation) to create at your DNS provider. Create them, wait, and run `fly certs check vetlayer.dev` until it says the certificate is issued.
 
-If the DNS is at Cloudflare, set both records to "DNS only" (the grey cloud, not the orange one). Behind Cloudflare's proxy every visitor reaches the site from Cloudflare's address, and the rate limit would then count all visitors as one.
+If the DNS is at Cloudflare, set both records to "DNS only" (the gray cloud, not the orange one). Behind Cloudflare's proxy every visitor reaches the site from Cloudflare's address, and the rate limit would then count all visitors as one.
 
 ## 7. Checks after the deploy
 

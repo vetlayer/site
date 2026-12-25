@@ -296,7 +296,7 @@ def test_parse_target_does_not_judge_addresses():
 
 # ---------------------------------------------------------------- is_public_address
 
-# (cidr, public just below, public just above): True means the neighbour must be public,
+# (cidr, public just below, public just above): True means the neighbor must be public,
 # False means it sits in another refused range.
 REFUSED_RANGES = [
     ("0.0.0.0/8", None, True),
@@ -345,7 +345,7 @@ def test_refused_ranges_first_middle_last(text):
 
 
 @pytest.mark.parametrize(("cidr", "below", "above"), REFUSED_RANGES)
-def test_neighbours_just_outside_ranges(cidr, below, above):
+def test_neighbors_just_outside_ranges(cidr, below, above):
     net = ipaddress.ip_network(cidr)
     if below is not None:
         assert is_public_address(str(net[0] - 1)) is below

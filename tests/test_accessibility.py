@@ -1,7 +1,7 @@
 """An automated accessibility check of every page, on the served HTML, with the standard
 library's HTMLParser. Contrast and the focus ring are in test_design.py and are not repeated.
 
-What a check cannot see: an error message is recognised by the class `err` (the site's form error)
+What a check cannot see: an error message is recognized by the class `err` (the site's form error)
 or by a live role; an error sentence written in a paragraph with some other class is not found
 and is not checked. Names are worked out from the markup alone (no CSS), so text hidden with a
 stylesheet rule counts as visible here; only `hidden` and `aria-hidden` are understood."""
@@ -190,7 +190,7 @@ def check_ids(root):
     return out
 
 
-def labelled(e, root, labels_for) -> bool:
+def labeled(e, root, labels_for) -> bool:
     if e.attrs.get("aria-label", "").strip():
         return True
     if any(
@@ -227,7 +227,7 @@ def check_forms(root):
         kind = e.attrs.get("type", "text").lower()
         if e.tag == "input" and kind in {"hidden", "submit", "button", "image", "reset"}:
             continue
-        if not labelled(e, root, labels_for):
+        if not labeled(e, root, labels_for):
             out.append(f"<{e.tag} name={e.attrs.get('name')!r}> has no label")
     for e in controls:
         if e.tag == "input" and e.attrs.get("type") == "radio":

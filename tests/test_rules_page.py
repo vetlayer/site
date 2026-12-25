@@ -326,7 +326,7 @@ def r2_findings(surface):
 
 
 def test_r2_sentence_matches_the_pinned_linter_no_writes_no_finding():
-    reads = [f"get_{x}" for x in "bike part order rider shop route tyre wheel".split()]
+    reads = [f"get_{x}" for x in "bike part order rider shop route tire wheel".split()]
     assert len(reads) == 8
     assert r2_findings(surface_of(*reads)) == []
 

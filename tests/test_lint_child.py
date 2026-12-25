@@ -432,7 +432,7 @@ def test_server_chosen_names_never_reach_the_invalid_result_sentence(names):
     message = _invalid_result_message(*names)
     assert "*" in message and not any(n.split("\n")[0][:12] in message for n in names)
     assert lint_child.safe_error(f"vetlayer: {message}\n") == INVALID_RESULT_SENTENCE
-    # Defence in depth: a message that did carry the names (file mode) is still cut to the
+    # Defense in depth: a message that did carry the names (file mode) is still cut to the
     # fixed sentence (the tool may cut or drop an odd name there; the sentence is the same).
     shown = _invalid_result_message(*names, show_names=True)
     assert lint_child.safe_error(f"vetlayer: {shown}\n") == INVALID_RESULT_SENTENCE
@@ -544,7 +544,7 @@ def test_the_site_wording_for_the_commonest_cases():
         "vetlayer: " + "x" * 1000,
     ],
 )
-def test_anything_unrecognised_becomes_the_generic_sentence(stderr):
+def test_anything_unrecognized_becomes_the_generic_sentence(stderr):
     assert lint_child.safe_error(stderr) == lint_child.COULD_NOT_RUN
 
 

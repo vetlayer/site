@@ -17,7 +17,7 @@ DEFAULT_MAX_STORE_BYTES = 300 * 1024 * 1024
 BADGE_HOSTS_VAR = "VETLAYER_SITE_BADGE_HOSTS"
 
 
-def normalise_badge_hosts(entries: Iterable[str]) -> frozenset[str]:
+def normalize_badge_hosts(entries: Iterable[str]) -> frozenset[str]:
     """Each entry as /lint stores a host. An invalid one is a ValueError naming it."""
     if isinstance(entries, str):
         raise ValueError(f"{BADGE_HOSTS_VAR}: expected a collection of hosts, not one string")
@@ -45,11 +45,11 @@ class Settings:
     data_dir: Path = DEFAULT_DATA_DIR
     max_concurrent: int = DEFAULT_MAX_CONCURRENT
     max_store_bytes: int = DEFAULT_MAX_STORE_BYTES
-    # Hosts that have a badge. Whatever is given is normalised here, so there is one path.
+    # Hosts that have a badge. Whatever is given is normalized here, so there is one path.
     badge_hosts: frozenset[str] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "badge_hosts", normalise_badge_hosts(self.badge_hosts))
+        object.__setattr__(self, "badge_hosts", normalize_badge_hosts(self.badge_hosts))
 
     @classmethod
     def from_env(cls) -> "Settings":

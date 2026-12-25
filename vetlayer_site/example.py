@@ -25,7 +25,7 @@ def number_word(n: int) -> str:
 
 
 def fix_sentence(fix: str) -> str:
-    """A finding's `fix` field as a sentence: a capital first letter and a full stop."""
+    """A finding's `fix` field as a sentence: a capital first letter and a period."""
     text = fix.strip()
     text = text[:1].upper() + text[1:]
     return text if text.endswith(".") else text + "."

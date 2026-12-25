@@ -748,10 +748,10 @@ def test_the_form_has_no_dead_controls_and_every_control_is_named(pages):
                 # the landing page's email form is covered in test_landing.py
                 assert a.get("name") in {"url", "header_name", "header_value", "email"}, (name, a)
                 assert a.get("name") != "email" or is_landing(r.text), name
-                labelled = a.get("id") in page.label_for or "aria-label" in a
-                assert labelled, (name, a)
+                labeled = a.get("id") in page.label_for or "aria-label" in a
+                assert labeled, (name, a)
             else:
-                # the command builder: live through CSS, labelled by its wrapping label
+                # the command builder: live through CSS, labeled by its wrapping label
                 assert in_label and a.get("type") in {"radio", "checkbox"}, (name, a)
                 assert "class" not in a or a["class"] in {
                     "s-url", "s-stdio", "s-file", "o-header", "o-warn", "f-json", "f-md", "f-html",
