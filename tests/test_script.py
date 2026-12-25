@@ -211,7 +211,7 @@ def test_the_real_pages_have_no_disabled_hidden_or_status_element_either(client)
     assert not [a for t, a in parse(html).tags if "disabled" in a]
 
 
-def test_a_cancelled_navigation_gives_the_form_back_after_a_delay_longer_than_a_run():
+def test_a_canceled_navigation_gives_the_form_back_after_a_delay_longer_than_a_run():
     """Stop fires no pageshow, so the submit handler starts a timer that calls reset."""
     delay = re.search(r"var GIVE_UP_MS = (\d+);", SOURCE)
     assert delay, "the delay is named once"

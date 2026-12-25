@@ -171,7 +171,7 @@ def test_the_rules_page_follows_the_example_it_is_given(content_dir, data_dir, t
     assert "The whole surface" not in html and "9 tools" not in html
 
 
-def test_the_fix_has_a_capital_and_a_full_stop(tmp_path):
+def test_the_fix_has_a_capital_and_a_period(tmp_path):
     from vetlayer_site.example import fix_sentence
 
     assert fix_sentence("do it") == "Do it."

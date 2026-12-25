@@ -136,7 +136,7 @@ def test_deploy_guide_names_every_command_and_the_one_machine_rule():
         "/rules#r9",
         "Fly-Client-IP",
         "429",
-        "grey cloud",
+        "gray cloud",
         "not tested",
     ):
         assert command in guide, command
@@ -350,7 +350,7 @@ def test_launch_day_names_the_domain_commands_and_says_www_is_not_set_up():
         "fly certs add vetlayer.dev",
         "fly certs check vetlayer.dev",
         "A and AAAA",
-        '"DNS only" (the grey cloud, not the orange one)',
+        '"DNS only" (the gray cloud, not the orange one)',
         "from the repository",
         "#6-domain-and-certificate",
         "laptop",

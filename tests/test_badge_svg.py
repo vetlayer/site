@@ -29,8 +29,8 @@ def parse(svg):
     return ET.fromstring(svg)
 
 
-def luminance(hex_colour):
-    channels = [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+def luminance(hex_color):
+    channels = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
     lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
     return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
 
@@ -56,7 +56,7 @@ def test_message_and_accessible_name(critical, message):
     assert [t.text for t in root.iter(f"{SVG}text")] == ["VetLayer", message]
 
 
-def test_three_different_colours_and_each_has_enough_contrast_with_the_white_text():
+def test_three_different_colors_and_each_has_enough_contrast_with_the_white_text():
     fills = {}
     for key, critical in (("none", 0), ("some", 3), ("unknown", None)):
         rects = parse(render_badge(critical)).findall(f"{SVG}g/{SVG}rect")
@@ -68,7 +68,7 @@ def test_three_different_colours_and_each_has_enough_contrast_with_the_white_tex
         assert contrast("#ffffff", message) >= 4.5, key
 
 
-def test_the_text_colour_is_white_in_the_one_group():
+def test_the_text_color_is_white_in_the_one_group():
     root = parse(render_badge(2))
     assert root.find(f"{SVG}g[@fill]").get("fill") == "#fff"
 
@@ -85,9 +85,9 @@ def test_text_never_overflows_its_box(critical):
     ]
     for text, (left, right) in zip(texts, boxes, strict=True):
         length = float(text.get("textLength"))
-        centre = float(text.get("x"))
+        center = float(text.get("x"))
         assert text.get("lengthAdjust") == "spacingAndGlyphs"
-        assert left + 4 <= centre - length / 2 and centre + length / 2 <= right - 4
+        assert left + 4 <= center - length / 2 and center + length / 2 <= right - 4
     assert float(root.get("width")) == pytest.approx(boxes[1][1])
     assert float(root.get("viewBox").split()[2]) == pytest.approx(boxes[1][1])
 
@@ -148,7 +148,7 @@ def test_not_enabled_says_so_in_text_title_and_label():
     assert [t.text for t in root.iter(f"{SVG}text")] == ["VetLayer", "not enabled"]
 
 
-def test_not_enabled_is_the_same_grey_as_not_linted_and_differs_from_the_other_two():
+def test_not_enabled_is_the_same_gray_as_not_linted_and_differs_from_the_other_two():
     def message_fill(svg):
         return parse(svg).findall(f"{SVG}g/{SVG}rect")[0].get("fill")
 
@@ -165,9 +165,9 @@ def test_not_enabled_fits_its_box():
     message, label = root.findall(f"{SVG}g/{SVG}rect")
     texts = root.findall(f"{SVG}g/{SVG}text")
     left, right = float(label.get("width")), float(message.get("width"))
-    length, centre = float(texts[1].get("textLength")), float(texts[1].get("x"))
+    length, center = float(texts[1].get("textLength")), float(texts[1].get("x"))
     assert texts[1].get("lengthAdjust") == "spacingAndGlyphs"
-    assert left + 4 <= centre - length / 2 and centre + length / 2 <= right - 4
+    assert left + 4 <= center - length / 2 and center + length / 2 <= right - 4
     assert float(root.get("width")) == pytest.approx(right)
 
 

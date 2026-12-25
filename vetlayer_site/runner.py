@@ -2,9 +2,9 @@
 
 The child (`lint_child`) gets its request on stdin, a minimal environment built from nothing, no
 stderr and its own process group. The whole group is killed and reaped when the deadline passes,
-when it prints too much and when the caller is cancelled, as long as the child itself is still
+when it prints too much and when the caller is canceled, as long as the child itself is still
 running at that moment. Once the child has exited it has been reaped and its pid may belong to an
-unrelated process, so the group is never signalled then: a process the child started that outlives
+unrelated process, so the group is never signaled then: a process the child started that outlives
 it is not stopped here. The shipped child (`lint_child`) starts no other process. What it prints
 is parsed and validated as a `Report`; nothing else it says is trusted.
 """
@@ -43,7 +43,7 @@ class RunError(Exception):
 
 class RunSlots:
     """At most `max_concurrent` runs at once. `try_acquire` never waits: when full, the caller
-    answers 503 straight away instead of queueing."""
+    answers 503 straight away instead of queuing."""
 
     def __init__(self, max_concurrent: int) -> None:
         if max_concurrent < 1:
@@ -72,7 +72,7 @@ def _kill_group(proc: asyncio.subprocess.Process) -> None:
     """SIGKILL the child's process group, but only while the child is still running.
 
     A child that has exited has been reaped, and its pid (which is the group id) may by now belong
-    to an unrelated process, so it is never signalled. On the success path the child has exited;
+    to an unrelated process, so it is never signaled. On the success path the child has exited;
     the lint child starts no other processes, so nothing is left behind.
     """
     if proc.returncode is not None:

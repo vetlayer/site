@@ -201,7 +201,7 @@ def test_a_host_whose_name_ends_in_svg_works(make):
     assert badge_text(client.get("/badge/cdn.svg")) == "not enabled"
 
 
-# ---------------------------------------------------------------- the host is normalised as /lint stores it
+# ---------------------------------------------------------------- the host is normalized as /lint stores it
 
 
 def own_all(app):

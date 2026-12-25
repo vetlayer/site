@@ -215,7 +215,7 @@ def test_severity_keeps_a_word_and_a_border_when_backgrounds_do_not_print():
     assert d.get("width") == "auto" and d.get("height") == "auto" and d.get("margin") == "0"
     assert d.get("overflow") == "visible" and d.get("white-space") == "nowrap"
     assert decls("a.tile").get("border-color") == "var(--line2)"
-    # the five signs differ in shape, so a tile is readable without colour; and a tile on a page
+    # the five signs differ in shape, so a tile is readable without color; and a tile on a page
     # that is not a report has no meaning to lose
     assert decls("a.tile.t-need").get("border-style", "dashed") == "dashed"
 

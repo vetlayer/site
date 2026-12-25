@@ -1,4 +1,4 @@
-"""The badge_hosts setting: which hosts have a badge. One normaliser, as /lint stores a host."""
+"""The badge_hosts setting: which hosts have a badge. One normalizer, as /lint stores a host."""
 
 import dataclasses
 from pathlib import Path
@@ -27,7 +27,7 @@ def test_empty_by_default_and_for_empty_or_blank_text(monkeypatch):
     assert from_env(monkeypatch, " \t\n ,, , ").badge_hosts == frozenset()
 
 
-def test_commas_and_whitespace_separate_and_each_host_is_normalised_as_lint_stores_it(
+def test_commas_and_whitespace_separate_and_each_host_is_normalized_as_lint_stores_it(
     monkeypatch,
 ):
     got = from_env(
@@ -71,7 +71,7 @@ def test_an_invalid_entry_stops_startup_naming_the_entry_and_the_variable(monkey
     assert repr(bad)[1:-1] in str(err.value) or bad in str(err.value)
 
 
-def test_building_settings_directly_normalises_and_validates_too(content_dir, data_dir):
+def test_building_settings_directly_normalizes_and_validates_too(content_dir, data_dir):
     s = Settings(content_dir=content_dir, badge_hosts=["Shop.Example", "[2001:DB8::1]"])
     assert s.badge_hosts == frozenset({"shop.example", "2001:db8::1"})
     with pytest.raises(ValueError, match=VAR):

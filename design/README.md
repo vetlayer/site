@@ -89,7 +89,7 @@ replaced by the CI command. A step that means one tool, or a server with one too
 singular wording in the tool; the table has the plural.
 
 Placeholders. `{k}` is the number of tools the rule's findings touch, and `{K}` the same as a
-capitalised word; `{n}` is the number of tools read and `{N}` the same as a word; `{s}` is the
+capitalized word; `{n}` is the number of tools read and `{N}` the same as a word; `{s}` is the
 server's name and `{S}` the name with a capital; `{r}` and `{w}` are the tools that look like
 reads and writes, `{R}` and `{W}` the same as words; `{limit}` is R3's budget and `{words}` the
 shortest description R5 wants.
