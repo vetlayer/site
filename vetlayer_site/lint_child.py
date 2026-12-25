@@ -365,17 +365,17 @@ _SITE_WORDING = (
         "Check that the server is up and try again.",
     ),
     _site(
-        rf"(?P<label>{_START}) sent a compressed reply although vetlayer asks for none; "
-        r"vetlayer reads uncompressed replies only\.",
+        rf"(?P<label>{_START}) sent a compressed reply although VetLayer asks for none; "
+        r"VetLayer reads uncompressed replies only\.",
         "{label} sent a compressed reply, and this site reads uncompressed replies only.",
     ),
     _site(
-        rf"{_START} sent more than {_MIB} in all; vetlayer reads at most {_MIB} from a server\.",
+        rf"{_START} sent more than {_MIB} in all; VetLayer reads at most {_MIB} from a server\.",
         TOO_LARGE_ANSWER,
     ),
     _site(
         # the number is spelled out: another limit in a new vetlayer must not get this sentence
-        r"The server listed more than 2000 tools; vetlayer reads at most 2000\.",
+        r"The server listed more than 2000 tools; VetLayer reads at most 2000\.",
         TOO_MANY_TOOLS,
     ),
     _site(

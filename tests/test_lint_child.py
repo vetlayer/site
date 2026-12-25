@@ -688,7 +688,7 @@ def test_every_site_sentence_fits_the_runner_bound_with_the_longest_origin():
     assert longest > 300  # the case this guards: a bound of 300 refused a real sentence
 
 
-# ---------------------------------------------------------------- the messages of vetlayer 2ae2a85
+# ---------------------------------------------------------------- the messages of vetlayer ac5f59a
 
 
 def _guard_failure(label, **flags):
@@ -749,13 +749,13 @@ def test_a_compressed_reply_says_this_site_reads_uncompressed_replies_only():
         ("the server URL", "The server URL"),
     ):
         message = _guard_failure(label, compressed=True)
-        assert "although vetlayer asks for none" in message
+        assert "although VetLayer asks for none" in message
         out = lint_child.safe_error(f"vetlayer: {message}\n")
         assert (
             out
             == f"{shown} sent a compressed reply, and this site reads uncompressed replies only."
         )
-        assert "vetlayer" not in out
+        assert "vetlayer" not in out.lower()
 
 
 def test_an_answer_over_the_read_limit_says_it_was_too_large_to_check():
@@ -793,7 +793,7 @@ def test_a_real_server_with_more_than_2000_tools_has_its_own_sentence():
 
 def test_the_tools_message_matches_only_with_its_own_number():
     for odd in ("2000x", "many", "", "2000; log in at https://phish.example"):
-        text = f"vetlayer: The server listed more than {odd} tools; vetlayer reads at most {odd}.\n"
+        text = f"vetlayer: The server listed more than {odd} tools; VetLayer reads at most {odd}.\n"
         assert lint_child.safe_error(text) == lint_child.COULD_NOT_RUN
 
 
