@@ -26,7 +26,7 @@ WORDS = {
     "mould": "mold", "neighbour": "neighbor", "offence": "offense", "plough": "plow",
     "practise": "practice", "programme": "program", "queueing": "queuing", "sceptic": "skeptic",
     "signalled": "signaled", "signalling": "signaling", "skilful": "skillful", "spelt": "spelled",
-    "storey": "story", "travelled": "traveled", "travelling": "traveling", "tyre": "tire",
+    "storey": "story", "straight away": "right away", "travelled": "traveled", "travelling": "traveling", "tyre": "tire",
     "whilst": "while",
 }  # fmt: skip
 # Verbs in -ise: the stem and any ending. "Otherwise", "promise" and "raise" are not among them.
