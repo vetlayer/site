@@ -37,8 +37,8 @@ component. Where a mockup and `tokens.md` disagree, `tokens.md` wins.
   works the same without it: the form posts, and a command block selects whole on one click
   (`user-select: all`). Inline script stays blocked, so text from a linted server still cannot
   run. "Copy as Markdown" stays a plain link. The HTML report the tool renders has no script.
-- **The command.** `uvx vetlayer lint ...` works once the package is on PyPI. Until then show
-  the command that is true on the day the page ships.
+- **The command.** `uvx vetlayer lint ...`, since the package is on PyPI. Before that the pages
+  showed the longer command that installs it from its repository.
 - **What a report needs from the linter.** "As served", the parameters, and "What the linter
   saw" come from each tool's definition and each finding's `evidence` in the report JSON. Seat A
   adds both in `m1/report-evidence`. The report renderer is rebuilt only after that is merged.

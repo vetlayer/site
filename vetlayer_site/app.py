@@ -107,9 +107,8 @@ URL_SENTENCES = {
     guards.URL_EMPTY: URL_SENTENCE,
 }
 
-# The command the landing page shows. The package is not on PyPI yet, so it is installed from
-# its repository; once it is, this becomes "uvx vetlayer lint".
-LOCAL_COMMAND = "uvx --from git+https://github.com/vetlayer/vetlayer vetlayer lint"
+# The command the landing page shows: uv fetches the package from PyPI and runs it.
+LOCAL_COMMAND = "uvx vetlayer lint"
 # What the "too large" page adds to it: a made-up address, never the visitor's.
 LOCAL_COMMAND_TARGET = "--url https://mcp.example.com/mcp"
 # The command a report page offers for CI: the same made-up address, and the stricter exit code.

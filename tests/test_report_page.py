@@ -482,6 +482,7 @@ def test_the_example_still_renders_at_startup_and_touches_no_database(
 
 def test_ci_command_is_the_local_command_with_the_url_and_the_fail_on():
     assert CI_COMMAND == f"{LOCAL_COMMAND} --url https://mcp.example.com/mcp --fail-on warning"
+    assert CI_COMMAND == "uvx vetlayer lint --url https://mcp.example.com/mcp --fail-on warning"
 
 
 def test_the_template_marks_the_sections_safe_in_exactly_one_place():
