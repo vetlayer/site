@@ -53,6 +53,13 @@ def test_workflow_has_secrets_and_test_jobs():
     assert re.search(r"^  test:", text, flags=re.MULTILINE)
 
 
+def test_a_test_run_that_hangs_ends_in_fifteen_minutes():
+    # A normal run takes about two minutes; without this GitHub stops a hung one after six hours.
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    job = re.search(r"^  test:\n(.*?)(?=^  \w+:|\Z)", text, flags=re.MULTILINE | re.DOTALL).group(1)
+    assert re.findall(r"^    timeout-minutes: (\d+)$", job, flags=re.MULTILINE) == ["15"]
+
+
 def test_vetlayer_rev_is_a_full_commit_and_matches_the_lock():
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
     rev = pyproject["tool"]["uv"]["sources"]["vetlayer"]["rev"]
