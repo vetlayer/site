@@ -103,7 +103,7 @@ Nick approves this wording at the pull request.
 | R2 | Fold the tools that look like reads into fewer, broader ones | {r} tools look like reads and {w} look like writes. Reads can be few and broad. | {S} has {R} tools that look like reads and {W} that look like writes. |
 | R3 | Cut the always-on surface | {n} tools, over the budget of {limit}. | {S} lists {N} tools, over the budget of {limit}. |
 | R4 | Keep one tool per action | {k} tools look like the same action as another tool. | {K} of {s}’s {N} tools look like the same action as another tool. |
-| R5 | Say when to use each tool | {k} descriptions are under {words} words. | {K} of {s}’s {N} tools have a description under {words} words. |
+| R5 | Write fuller descriptions for {k} tools | {k} descriptions are under {words} words. | {K} of {s}’s {N} tools have a description under {words} words. |
 | R6 | Cut the required parameters and give objects a shape | {k} tools ask for more than six required parameters or take a free-form object. | {K} of {s}’s {N} tools ask for more than six required parameters or take a free-form object. |
 | R7 | List allowed values as enums | {k} tools list the allowed values in a description, with no enum in the schema. | {K} of {s}’s {N} tools take free text where the allowed values are known. |
 | R9 | Add a confirmation step to {k} tools that look like writes | None has a confirmation parameter, and no propose or confirm tool sits beside it. | {K} of {s}’s {N} tools look like writes with no confirmation step. |

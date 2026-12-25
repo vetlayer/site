@@ -34,7 +34,10 @@ class _Quiet(ThreadingHTTPServer):
 
 
 class BikeServer:
-    """`mode`: ok, hostile, echo, padparam, slow, endless, bomb, redirect, bigdesc, manytools."""
+    """One server on loopback, in one of these modes.
+
+    ok, hostile, echo, padparam, slow, stall, endless, bomb, redirect, bigdesc, manytools.
+    """
 
     def __init__(
         self,
@@ -47,6 +50,7 @@ class BikeServer:
         self.mode, self.delay_s, self.name, self.pad = mode, delay_s, name, pad
         self.redirect_to = redirect_to
         self.requests: list[tuple[str, str, dict[str, str]]] = []
+        self.methods: list[str] = []  # the JSON-RPC methods, in order
         self.stop_event = threading.Event()
         me = self
 
@@ -84,12 +88,15 @@ class BikeServer:
                     return
                 msg = json.loads(body)
                 method, mid = msg.get("method"), msg.get("id")
+                me.methods.append(method)
                 if mid is None:
                     self._send(202, b"", "text/plain")
                 elif method == "initialize":
                     self._initialize(mid, msg)
                 elif method == "tools/list":
                     tools = list(TOOLS)
+                    if me.mode == "stall":  # it answered `initialize`, and now says nothing
+                        me.stop_event.wait(me.delay_s)
                     if me.mode == "padparam":
                         # a parameter named after the credential it was given, behind some text
                         given = self.headers.get("X-API-Key") or self.headers.get("Authorization")

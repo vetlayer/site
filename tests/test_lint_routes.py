@@ -959,7 +959,7 @@ def test_settings_defaults_and_environment(monkeypatch, tmp_path):
     for name in ("DATA_DIR", "MAX_CONCURRENT", "MAX_STORE_BYTES"):
         monkeypatch.delenv(f"VETLAYER_SITE_{name}", raising=False)
     s = Settings.from_env()
-    assert (s.data_dir, s.max_concurrent, s.max_store_bytes) == (Path("data"), 2, 400 * 1024 * 1024)
+    assert (s.data_dir, s.max_concurrent, s.max_store_bytes) == (Path("data"), 2, 300 * 1024 * 1024)
     monkeypatch.setenv("VETLAYER_SITE_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("VETLAYER_SITE_MAX_CONCURRENT", "5")
     monkeypatch.setenv("VETLAYER_SITE_MAX_STORE_BYTES", "1234")

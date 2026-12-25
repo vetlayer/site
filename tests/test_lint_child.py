@@ -214,6 +214,16 @@ def test_a_slow_server_ends_at_the_deadline_with_a_fixed_message():
     assert "/mcp" not in out["error"]
 
 
+def test_a_server_that_answers_once_and_then_says_nothing_gets_the_same_message():
+    # vetlayer calls this kind "stalled"; the site goes by the message, which did not change
+    with BikeServer("stall", delay_s=30) as server:
+        out, _ = run_child(request_for(server, timeout_s=2.0), script=LOOPBACK, timeout=30)
+        assert server.methods[-1] == "tools/list"  # it got past the handshake
+    assert out["ok"] is False
+    assert out["error"].startswith("No answer from ") and "within 2 seconds" in out["error"]
+    assert "raise the timeout" not in out["error"] and "/mcp" not in out["error"]
+
+
 def test_an_endless_body_ends_at_the_deadline():
     with BikeServer("endless") as server:
         out, _ = run_child(request_for(server, timeout_s=1.0), script=LOOPBACK, timeout=30)
@@ -678,7 +688,7 @@ def test_every_site_sentence_fits_the_runner_bound_with_the_longest_origin():
     assert longest > 300  # the case this guards: a bound of 300 refused a real sentence
 
 
-# ---------------------------------------------------------------- the messages of vetlayer 0f85477
+# ---------------------------------------------------------------- the messages of vetlayer 2ae2a85
 
 
 def _guard_failure(label, **flags):
