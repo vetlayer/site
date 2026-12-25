@@ -89,7 +89,7 @@ MOCKUP_WORDS = [
     "Add options to this command",
     "Nothing leaves your machine.",
     "In December 2026 we asked 56,444 hosts in the public MCP registry for their tool list, with no key. 31,649 sent one. Of those lists, 36% have at least one critical finding, and 9% hold more than 25 tools.",
-    "We also linted three public servers, with 11, 47 and 139 tools. Every one had at least one critical finding. On the largest of the three, 93 of the 139 tools look like writes with no step where a person confirms.",
+    "We also linted three public servers, with 11, 47 and 139 tools. Every one had at least one critical finding. On the largest of the three, 93 of the 139 tools look like writes with no confirmation step.",
     "The registry numbers name no server. A vendor gets its own report before anything names it.",
 ]  # fmt: skip
 
