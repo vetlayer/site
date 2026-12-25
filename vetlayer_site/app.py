@@ -119,8 +119,8 @@ MONTHS = (
 
 
 def written_date(day: date) -> str:
-    """ "2 March 2026", as the report and the scorecard write a date."""
-    return f"{day.day} {MONTHS[day.month - 1]} {day.year}"
+    """ "March 2, 2026": how every page writes a day in words."""
+    return f"{MONTHS[day.month - 1]} {day.day}, {day.year}"
 
 
 # The site's own wording for a server that answered 401 or 403 (see lint_child). Strict on
@@ -416,8 +416,8 @@ def create_app(
         made = datetime.fromtimestamp(created, UTC)
         expires = datetime.fromtimestamp(created + TTL_SECONDS, UTC).strftime("%Y-%m-%d %H:%M UTC")
         meta = (
-            f"{plural_tools(report.summary.tools)} read on {made.day} {MONTHS[made.month - 1]} "
-            f"{made.year}. Unlisted link, kept for up to 7 days."
+            f"{plural_tools(report.summary.tools)} read on {written_date(made)}. "
+            "Unlisted link, kept for up to 7 days."
         )
         page = build_page(
             report,

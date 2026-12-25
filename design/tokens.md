@@ -247,7 +247,7 @@ result. For the five rules that need a recorded session or playbooks, the second
 "Checked from" instead.
 
 **Post page** (no mockup; the made-up post in `tests/long_post.py` shows its parts). The report
-page title, the date under it written out ("2 March 2026"), then the text in one column of
+page title, the date under it written out ("March 2, 2026"), then the text in one column of
 60ch, about 75 characters to a line. Paragraphs are 1.1em apart. The post's first two levels of
 heading are the site's section and card headings, the third is 17px bold, and each sits 12px
 above its text. Code inside text is on `--sheet2`, also where it breaks over two lines; a code

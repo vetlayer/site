@@ -26,9 +26,9 @@ def test_the_made_up_post_has_every_element_the_page_is_set_for(post):
 
 
 def test_the_date_is_written_out_and_kept_for_machines(post, content_dir):
-    assert '<time datetime="2026-03-02">2 March 2026</time>' in post
+    assert '<time datetime="2026-03-02">March 2, 2026</time>' in post
     listing = make_client(content_dir).get("/posts").text
-    assert '<time datetime="2026-03-02">2 March 2026</time>' in listing
+    assert '<time datetime="2026-03-02">March 2, 2026</time>' in listing
 
 
 def test_code_and_tables_that_scroll_can_be_reached_with_the_keyboard():

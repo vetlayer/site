@@ -250,7 +250,7 @@ def test_the_stored_page_is_the_layout_with_the_sections_inside_main(site):
     assert "<style" not in html and "REPORT_CSS" not in html
     sections = report_sections(
         report_sets.example(),
-        meta="9 tools read on 14 November 2023. Unlisted link, kept for up to 7 days.",
+        meta="9 tools read on November 14, 2023. Unlisted link, kept for up to 7 days.",
         actions=[
             ("Download JSON", f"/lint/{rid}/report.json"),
             ("Copy as Markdown", f"/lint/{rid}/report.md"),
@@ -277,11 +277,11 @@ def test_the_title_is_the_stored_host_not_the_servers_own_name(site):
     [
         (
             report_sets.example,
-            "9 tools read on 14 November 2023. Unlisted link, kept for up to 7 days.",
+            "9 tools read on November 14, 2023. Unlisted link, kept for up to 7 days.",
         ),
         (
             lambda: report_sets.report_of([report_sets.tool("find_one", report_sets.WHEN)]),
-            "1 tool read on 14 November 2023. Unlisted link, kept for up to 7 days.",
+            "1 tool read on November 14, 2023. Unlisted link, kept for up to 7 days.",
         ),
     ],
 )
@@ -293,9 +293,9 @@ def test_the_meta_line_says_the_count_the_utc_date_and_the_kept_time(site, repor
 
 def test_the_day_has_no_leading_zero_and_the_date_is_utc(site):
     app, client = site
-    app.state.storage._clock = lambda: 1_704_153_600 + 3600  # 2 January 2024, 00:00 UTC + 1 h
+    app.state.storage._clock = lambda: 1_704_153_600 + 3600  # January 2, 2024, 00:00 UTC + 1 h
     rid = store(app, report_sets.clean())
-    assert " read on 2 January 2024." in client.get(f"/lint/{rid}").text
+    assert " read on January 2, 2024." in client.get(f"/lint/{rid}").text
 
 
 def test_the_stored_page_carries_the_private_headers_and_the_security_headers(site):

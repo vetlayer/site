@@ -10,7 +10,7 @@ The notes are short because the shop is small. Two mechanics, one stand and a ca
 
 ## The booking tool did too much
 
-The first version was one tool called `manage_booking`. It took an action, a bike, a day and a free-text note, and the agent had to work out the rest. It booked, moved and cancelled, and the only thing that told these apart was a word inside a string.
+The first version was one tool called `manage_booking`. It took an action, a bike, a day and a free-text note, and the agent had to work out the rest. It booked, moved and canceled, and the only thing that told these apart was a word inside a string.
 
 Splitting it into `book_tune_up`, `move_tune_up` and `cancel_tune_up` made the list longer and the calls easier to read in the log. See the [fourteen rules](/rules) for the reasoning.
 
