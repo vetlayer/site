@@ -3,7 +3,7 @@
 {% block content %}
 {% if heading %}<section class="rhead"><div class="wrap"><div class="narrow">
 <h1 class="h1 sm">{{ heading }}</h1>
-{% if date %}<p class="meta"><time datetime="{{ date.isoformat() }}">{{ date.isoformat() }}</time></p>
+{% if date %}<p class="meta"><time datetime="{{ date.isoformat() }}">{{ date | written_date }}</time></p>
 {% endif %}</div></div></section>
 {% endif %}<section class="{{ 'tail' if heading else 'rules-text' }}"><div class="wrap">
 <div class="prose">

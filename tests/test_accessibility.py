@@ -27,7 +27,7 @@ ARIA_ALLOWED = {
     "aria-labelledby": "ids",
     "aria-controls": "ids",
 }
-ROLES_ALLOWED = {"list", "listitem", "radiogroup", "alert"}
+ROLES_ALLOWED = {"list", "listitem", "radiogroup", "alert", "group"}
 
 # (check, page name) -> the reason a page may fail that check. A fault in the pinned linter's own
 # markup goes here and nowhere else is silenced.

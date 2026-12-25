@@ -8,7 +8,7 @@
 {% block content %}
 <section class="rhead"><div class="wrap"><div class="narrow">
 <h1 class="h1 sm">Tool lists in the MCP registry, {{ month }} {{ card.date.year }}</h1>
-<p class="lede">On {{ card.date.day }} {{ month }} {{ card.date.year }} we asked {{ n["contacted.hosts"] | grouped }} hosts in the public MCP registry for their tool list. No key was sent and no tool was called.</p>
+<p class="lede">On {{ card.date | written_date }}, we asked {{ n["contacted.hosts"] | grouped }} hosts in the public MCP registry for their tool list. No key was sent and no tool was called.</p>
 <p class="sub">The numbers are about tool lists as written. They do not say what a server does. No server is named.</p>
 </div></div></section>
 <section class="sec"><div class="wrap">

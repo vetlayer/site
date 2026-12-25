@@ -25,7 +25,7 @@ def test_javascript_links_are_not_rendered_as_links():
 
 def test_tables_render():
     html = render_markdown("| a | b |\n|---|---|\n| 1 | 2 |\n")
-    assert "<table>" in html and "<th>a</th>" in html
+    assert "<table>" in html and '<th scope="col">a</th>' in html
 
 
 GOOD = """# Title here

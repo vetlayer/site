@@ -23,8 +23,23 @@ def _markdown() -> MarkdownIt:
     return MarkdownIt("commonmark", {"html": False}).enable("table")
 
 
+# Code and tables scroll sideways inside their own box when they are wider than the text, so the
+# box takes keyboard focus and has a name. Raw HTML in a post is escaped, so these tags in the
+# rendered text are always the renderer's own, never a post's words.
+RENDERED_TAGS = (
+    ("<pre>", '<pre tabindex="0" role="group" aria-label="Code">'),
+    ("<table>", '<div class="tscroll" tabindex="0" role="group" aria-label="Table">\n<table>'),
+    ("</table>", "</table>\n</div>"),
+    ("<th ", '<th scope="col" '),  # one with an alignment; before the next line, which adds a space
+    ("<th>", '<th scope="col">'),
+)
+
+
 def render_markdown(text: str) -> str:
-    return _markdown().render(text)
+    html = _markdown().render(text)
+    for tag, ours in RENDERED_TAGS:
+        html = html.replace(tag, ours)
+    return html
 
 
 SEVERITIES = ("critical", "warning", "info")

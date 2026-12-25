@@ -61,6 +61,11 @@ HTML_BUDGET = {
     "scorecard": (8_800, 2_950, "three tables of counts and four sentences; 15 percent"),
     "posts": (3_000, 1_100, "a short list"),
     "post": (2_850, 1_100, "the page around a short post; a long post adds its own text"),
+    "post-long": (
+        7_600,
+        2_700,
+        "a made-up post with headings, lists, code and a table; 15 percent",
+    ),
     "report-clean": (10_800, 3_200, "a report with nothing found: the fourteen tiles"),
     "report-gone": (4_200, 1_600, "a short page and the form"),
     "could-not-lint": (4_200, 1_650, "a short page and the form"),

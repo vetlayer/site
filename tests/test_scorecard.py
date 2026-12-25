@@ -142,7 +142,7 @@ def test_every_count_of_the_file_is_on_the_page(page):
 def test_the_page_says_what_was_done_and_what_it_leaves_out(page):
     text = words(page)
     for sentence in (
-        "On 24 December 2026 we asked 56,444 hosts in the public MCP registry for their tool list. "
+        "On December 24, 2026, we asked 56,444 hosts in the public MCP registry for their tool list. "
         "No key was sent and no tool was called.",
         "The numbers are about tool lists as written. They do not say what a server does.",
         "The tables of lists and rules do not cover the 24,795 hosts (43.9%) whose tool list we did "

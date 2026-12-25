@@ -107,6 +107,7 @@ Fallbacks: `system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif` and
 | Card and step heading | 20 / 1.25 | 700 | 0 | same |
 | Lead paragraph | 21 / 1.45 | 400 | 0 | 18 |
 | Body | 17 / 1.5 | 400 | 0 | same |
+| Text of a post | 17 / 1.6 | 400 | 0 | same |
 | Small text, notes, labels | 14 to 15.5 / 1.4 | 400 or 700 | 0 | same |
 | Mono inside text | 0.88em | 400 | 0 | same |
 | Numbers in the report panel | 32 / 1.15, mono | 400 | 0 | 26 |
@@ -244,6 +245,18 @@ The tool name is always muted mono at body size or smaller. A count is said once
 principle and one of when it fires, then a small card: Severity, and On bikeshop with the
 result. For the five rules that need a recorded session or playbooks, the second line is
 "Checked from" instead.
+
+**Post page** (no mockup; the made-up post in `tests/long_post.py` shows its parts). The report
+page title, the date under it written out ("March 2, 2026"), then the text in one column of
+60ch, about 75 characters to a line. Paragraphs are 1.1em apart. The post's first two levels of
+heading are the site's section and card headings, the third is 17px bold, and each sits 12px
+above its text. Code inside text is on `--sheet2`, also where it breaks over two lines; a code
+block is `--code-ink` on `--code-bg` with 8px corners. A quote has a 3px `--line2` bar and
+`--soft` text. A table has a 2px `--ink` line under its column names and a 1px `--line` under
+each row, and on screen no column is narrower than 8em. Code and tables that are wider than the
+text scroll sideways in their own box, which takes keyboard focus; the page never scrolls
+sideways. On paper code wraps, columns may be narrower, nothing scrolls, and the text uses the
+whole width.
 
 **Short pages** (could-not-lint, report-gone). A title, one sentence, then the form. The same
 layout serves the thanks page and plain errors, with a link home in place of the form.
