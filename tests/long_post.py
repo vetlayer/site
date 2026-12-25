@@ -1,5 +1,5 @@
-"""A made-up post about the invented bike shop, with every kind of Markdown a post can hold. The
-checks that look at every page read it, and so do the tests of the post page."""
+"""A made-up post about the invented bike shop, with the kinds of Markdown the post page is
+set for. The checks that look at every page read it, and so do the tests of the post page."""
 
 TITLE = "What the bike shop learned from its spring tune-ups"
 DATE = "2026-03-02"

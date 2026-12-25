@@ -246,15 +246,17 @@ principle and one of when it fires, then a small card: Severity, and On bikeshop
 result. For the five rules that need a recorded session or playbooks, the second line is
 "Checked from" instead.
 
-**Post page** (no mockup; the made-up post in `tests/long_post.py` shows every part). The report
-page title, the date under it written out ("2 March 2026"), then the text in one column of 60ch,
-about 75 characters to a line. Paragraphs are 1.1em apart. The site's section and card headings
-serve as the post's headings, each 12px above what follows, so a heading sits with its own text.
-Code inside text is on `--sheet2`; a code block is `--code-ink` on `--code-bg` with 8px corners.
-A quote has a 3px `--line2` bar and `--soft` text. A table has a 2px `--ink` line under its column
-names and a 1px `--line` under each row, and no column is narrower than 8em. Code and tables that
-are wider than the text scroll sideways in their own box, which takes keyboard focus; the page
-never scrolls sideways. On paper code wraps and the text uses the whole width.
+**Post page** (no mockup; the made-up post in `tests/long_post.py` shows its parts). The report
+page title, the date under it written out ("2 March 2026"), then the text in one column of
+60ch, about 75 characters to a line. Paragraphs are 1.1em apart. The post's first two levels of
+heading are the site's section and card headings, the third is 17px bold, and each sits 12px
+above its text. Code inside text is on `--sheet2`, also where it breaks over two lines; a code
+block is `--code-ink` on `--code-bg` with 8px corners. A quote has a 3px `--line2` bar and
+`--soft` text. A table has a 2px `--ink` line under its column names and a 1px `--line` under
+each row, and on screen no column is narrower than 8em. Code and tables that are wider than the
+text scroll sideways in their own box, which takes keyboard focus; the page never scrolls
+sideways. On paper code wraps, columns may be narrower, nothing scrolls, and the text uses the
+whole width.
 
 **Short pages** (could-not-lint, report-gone). A title, one sentence, then the form. The same
 layout serves the thanks page and plain errors, with a link home in place of the form.

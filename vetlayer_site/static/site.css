@@ -480,8 +480,9 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
 .prose h4 { font-size: 17px; font-weight: 700; margin-top: 1.4em; margin-bottom: 0; }
 .prose :is(h2, h3, h4) + * { margin-top: 12px; }
 .prose ul, .prose ol { padding-left: 1.4em; }
-.prose li + li { margin-top: .4em; }
-.prose :where(code) { background: var(--sheet2); border-radius: 4px; padding: 1px 5px; }
+.prose li + li, .prose li > :is(ul, ol) { margin-top: .4em; }
+.prose p { text-wrap: pretty; }
+.prose :where(code) { background: var(--sheet2); border-radius: 4px; padding: 1px 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .prose pre { background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 14px 18px; overflow-x: auto; overflow-wrap: normal; font: 400 15px/1.6 var(--mono); }
 .prose pre code { background: transparent; padding: 0; font: inherit; }
 .prose blockquote { margin-left: 0; margin-right: 0; padding: 2px 0 2px 18px; border-left: 3px solid var(--line2); color: var(--soft); }
@@ -653,8 +654,10 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   .sub, .rec-row, .tool, .steps li, .panel, .digest, .strip, .rec-body > :not(.more-rows, .ev), .tool-body .finds li, .ev tr, .cmd, .mail, .closing .next { break-inside: avoid; }
   h1, h2, h3, h4, .k, summary, .views-head, .sub { break-after: avoid; }
 
-  /* a post: paper does not scroll, so code wraps */
+  /* a post: paper does not scroll, so code wraps and a table shows all its columns */
   .prose { max-width: none; }
   .prose pre { border: 1.5px solid var(--line2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .prose .tscroll { overflow: visible; }
+  .prose th, .prose td { min-width: 0; }
   .prose blockquote, .prose tr { break-inside: avoid; }
 }

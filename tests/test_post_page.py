@@ -6,7 +6,7 @@ import pytest
 
 from tests.conftest import write_post
 from tests.long_post import BODY, DATE, TITLE
-from tests.test_design import M, declared
+from tests.test_design import RULES, M, declared
 from tests.test_pages import make_client
 from tests.test_print import decls
 from vetlayer_site.content import render_markdown
@@ -62,6 +62,10 @@ def test_markup_written_in_a_post_stays_text(text):
 SET = [
     ("", ".prose", "max-width", "60ch"),
     ("", ".prose", "line-height", "1.6"),
+    ("", ".prose p", "text-wrap", "pretty"),
+    ("", ".prose :where(code)", "box-decoration-break", "clone"),
+    ("", ".prose :where(code)", "-webkit-box-decoration-break", "clone"),
+    ("", ".prose li > :is(ul, ol)", "margin-top", ".4em"),
     ("", ".prose .tscroll", "overflow-x", "auto"),
     ("", ".prose pre", "overflow-x", "auto"),
     ("", ".prose pre", "border-radius", "8px"),
@@ -79,6 +83,16 @@ def test_the_post_page_is_set_as_the_tokens_say(scope, selector, prop, value):
     assert declared(scope, selector, prop, value), f"{scope} {selector} {{ {prop}: {value} }}"
 
 
+def test_the_space_under_a_heading_wins_over_the_space_above_one():
+    """The two have the same weight, so the later one counts when a heading follows a heading."""
+    order = [sel for scope, sels, _ in RULES if scope == "" for sel in sels]
+    under = order.index(".prose :is(h2, h3, h4) + *")
+    assert under > max(order.index(f".prose {h}") for h in ("h2", "h3", "h4"))
+    assert order.index(".prose li > :is(ul, ol)") > order.index(
+        ".prose :is(li, blockquote) > * + *"
+    )
+
+
 def test_a_table_stays_a_table():
     """display: block on the table itself takes its rows and columns away from some screen
     readers, so the box around it scrolls."""
@@ -91,6 +105,9 @@ def test_on_paper_code_wraps_and_nothing_is_cut_at_the_edge():
     assert decls(".prose tr").get("break-inside") == "avoid"
     assert decls("h4").get("break-after") == "avoid"
     assert "border" in decls(".prose pre")
+    assert decls(".prose .tscroll").get("overflow") == "visible"
+    assert decls(".prose td").get("min-width") == decls(".prose th").get("min-width") == "0"
+    assert decls(".prose").get("max-width") == "none"
 
 
 def test_there_is_no_posts_link_in_the_header_or_the_footer(post):
