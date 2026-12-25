@@ -5,11 +5,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% block robots %}{% endblock -%}
-<title>{% block title %}Vetlayer{% endblock %}</title>
+<title>{% block title %}VetLayer{% endblock %}</title>
 {%- set description = meta_description | default(home_description, true) %}
 <meta name="description" content="{{ description }}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Vetlayer">
+<meta property="og:site_name" content="VetLayer">
 <meta property="og:title" content="{{ og_title | default(self.title(), true) }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:image" content="{{ preview_image }}">
@@ -26,7 +26,7 @@
 </head>
 <body>
 <header class="mast"><div class="wrap">
-<a class="brand" href="/">{{ mark() }}Vetlayer</a>
+<a class="brand" href="/">{{ mark() }}VetLayer</a>
 <nav aria-label="Site"><ul class="nav">
 <li><a href="/"{% if current == "lint" %} aria-current="page"{% endif %}>Lint a server</a></li>
 <li><a href="/rules"{% if current == "rules" %} aria-current="page"{% endif %}>Rules</a></li>
@@ -38,7 +38,7 @@
 {% block content %}{% endblock %}
 </main>
 <footer class="foot pine"><div class="wrap">
-<span class="brand"><span class="tile">{{ mark() }}</span>Vetlayer</span>
+<span class="brand"><span class="tile">{{ mark() }}</span>VetLayer</span>
 <span>An open-source linter for MCP servers. Apache 2.0.</span>
 <ul><li><a href="/rules">Rules</a></li><li><a href="https://github.com/vetlayer/vetlayer" rel="noreferrer">GitHub</a></li></ul>
 </div></footer>

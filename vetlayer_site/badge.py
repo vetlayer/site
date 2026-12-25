@@ -10,6 +10,8 @@ request reaches the output, so there is nothing to escape.
 CHAR_WIDTHS: dict[str, int] = {
     **dict.fromkeys("0123456789", 70),
     " ": 38,
+    "L": 61,
+    "V": 75,
     "a": 66,
     "b": 70,
     "c": 57,
@@ -25,7 +27,7 @@ CHAR_WIDTHS: dict[str, int] = {
     "y": 65,
 }
 
-LABEL = "vetlayer"
+LABEL = "VetLayer"
 PADDING = 60  # tenths of a pixel on each side of a text
 HEIGHT = 20
 

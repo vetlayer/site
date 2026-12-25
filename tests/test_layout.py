@@ -90,13 +90,14 @@ def test_favicon_is_the_mark_on_pine_with_fixed_colors(client):
 def test_header_has_the_four_links_in_order(pages):
     for path, r in pages.items():
         header = [(a[2].strip(), a[1]["href"]) for a in links(r.text) if a[0] == "header"]
-        assert header == [("Vetlayer", "/")] + NAV, path
+        assert header == [("VetLayer", "/")] + NAV, path
 
 
 def test_footer_has_the_sentence_and_two_links(pages):
     for path, r in pages.items():
         assert "An open-source linter for MCP servers. Apache 2.0." in r.text, path
         footer = [(a[2].strip(), a[1]["href"]) for a in links(r.text) if a[0] == "footer"]
+        assert r.text.count("</span>VetLayer</span>") == 1, path  # the name in the footer
         assert footer == [("Rules", "/rules"), ("GitHub", "https://github.com/vetlayer/vetlayer")]
         assert re.search(r'<footer class="foot pine">', r.text)
 

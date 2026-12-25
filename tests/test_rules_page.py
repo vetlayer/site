@@ -88,7 +88,7 @@ def articles(html):
 
 
 def test_the_page_title_and_hero(html):
-    assert "<title>Fourteen design rules for MCP servers - Vetlayer</title>" in html
+    assert "<title>Fourteen design rules for MCP servers - VetLayer</title>" in html
     assert '<h1 class="h1 md">Fourteen design rules for MCP servers</h1>' in html
     assert (
         '<p class="lede">Each rule says how a tool list should be written for an agent, and '

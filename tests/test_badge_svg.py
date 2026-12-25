@@ -10,17 +10,17 @@ from vetlayer_site.badge import CHAR_WIDTHS, render_badge, render_not_enabled
 SVG = "{http://www.w3.org/2000/svg}"
 
 EXPECTED_ZERO = (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="115.6" height="20" '
-    'viewBox="0 0 115.6 20" role="img" aria-label="vetlayer: 0 critical">'
-    "<title>vetlayer: 0 critical</title>"
-    '<clipPath id="c1156"><rect width="115.6" height="20" rx="3"/></clipPath>'
-    '<g clip-path="url(#c1156)">'
-    '<rect width="115.6" height="20" fill="#2e7d32"/>'
-    '<rect width="56.8" height="20" fill="#424242"/></g>'
+    '<svg xmlns="http://www.w3.org/2000/svg" width="119.7" height="20" '
+    'viewBox="0 0 119.7 20" role="img" aria-label="VetLayer: 0 critical">'
+    "<title>VetLayer: 0 critical</title>"
+    '<clipPath id="c1197"><rect width="119.7" height="20" rx="3"/></clipPath>'
+    '<g clip-path="url(#c1197)">'
+    '<rect width="119.7" height="20" fill="#2e7d32"/>'
+    '<rect width="60.9" height="20" fill="#424242"/></g>'
     '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" '
     'text-anchor="middle">'
-    '<text x="28.4" y="14" textLength="44.8" lengthAdjust="spacingAndGlyphs">vetlayer</text>'
-    '<text x="86.2" y="14" textLength="46.8" lengthAdjust="spacingAndGlyphs">0 critical</text>'
+    '<text x="30.4" y="14" textLength="48.9" lengthAdjust="spacingAndGlyphs">VetLayer</text>'
+    '<text x="90.3" y="14" textLength="46.8" lengthAdjust="spacingAndGlyphs">0 critical</text>'
     "</g></svg>"
 )
 
@@ -51,9 +51,9 @@ def test_exact_output_for_zero_critical():
 def test_message_and_accessible_name(critical, message):
     root = parse(render_badge(critical))
     assert root.get("role") == "img"
-    assert root.get("aria-label") == f"vetlayer: {message}"
-    assert root.find(f"{SVG}title").text == f"vetlayer: {message}"
-    assert [t.text for t in root.iter(f"{SVG}text")] == ["vetlayer", message]
+    assert root.get("aria-label") == f"VetLayer: {message}"
+    assert root.find(f"{SVG}title").text == f"VetLayer: {message}"
+    assert [t.text for t in root.iter(f"{SVG}text")] == ["VetLayer", message]
 
 
 def test_three_different_colours_and_each_has_enough_contrast_with_the_white_text():
@@ -98,7 +98,7 @@ def test_a_larger_number_makes_a_wider_badge():
 
 
 def test_every_character_the_badge_can_show_has_a_width():
-    shown = set("vetlayer critical not linted not enabled0123456789")
+    shown = set("VetLayer critical not linted not enabled0123456789")
     assert shown <= set(CHAR_WIDTHS)
 
 
@@ -143,9 +143,9 @@ def test_not_enabled_says_so_in_text_title_and_label():
     svg = render_not_enabled()
     root = parse(svg)
     assert root.get("role") == "img"
-    assert root.get("aria-label") == "vetlayer: not enabled"
-    assert root.find(f"{SVG}title").text == "vetlayer: not enabled"
-    assert [t.text for t in root.iter(f"{SVG}text")] == ["vetlayer", "not enabled"]
+    assert root.get("aria-label") == "VetLayer: not enabled"
+    assert root.find(f"{SVG}title").text == "VetLayer: not enabled"
+    assert [t.text for t in root.iter(f"{SVG}text")] == ["VetLayer", "not enabled"]
 
 
 def test_not_enabled_is_the_same_grey_as_not_linted_and_differs_from_the_other_two():
@@ -174,17 +174,17 @@ def test_not_enabled_fits_its_box():
 def test_not_enabled_exact_output():
     # "not enabled": n70 o67 t43 space38 e66 n70 a66 b70 l30 e66 d69 = 655 -> 65.5 px
     assert render_not_enabled() == (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="134.3" height="20" '
-        'viewBox="0 0 134.3 20" role="img" aria-label="vetlayer: not enabled">'
-        "<title>vetlayer: not enabled</title>"
-        '<clipPath id="c1343"><rect width="134.3" height="20" rx="3"/></clipPath>'
-        '<g clip-path="url(#c1343)">'
-        '<rect width="134.3" height="20" fill="#616161"/>'
-        '<rect width="56.8" height="20" fill="#424242"/></g>'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="138.4" height="20" '
+        'viewBox="0 0 138.4 20" role="img" aria-label="VetLayer: not enabled">'
+        "<title>VetLayer: not enabled</title>"
+        '<clipPath id="c1384"><rect width="138.4" height="20" rx="3"/></clipPath>'
+        '<g clip-path="url(#c1384)">'
+        '<rect width="138.4" height="20" fill="#616161"/>'
+        '<rect width="60.9" height="20" fill="#424242"/></g>'
         '<g fill="#fff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" '
         'text-anchor="middle">'
-        '<text x="28.4" y="14" textLength="44.8" lengthAdjust="spacingAndGlyphs">vetlayer</text>'
-        '<text x="95.5" y="14" textLength="65.5" lengthAdjust="spacingAndGlyphs">not enabled</text>'
+        '<text x="30.4" y="14" textLength="48.9" lengthAdjust="spacingAndGlyphs">VetLayer</text>'
+        '<text x="99.6" y="14" textLength="65.5" lengthAdjust="spacingAndGlyphs">not enabled</text>'
         "</g></svg>"
     )
 

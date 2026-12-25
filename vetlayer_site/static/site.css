@@ -46,7 +46,7 @@
   src: url("/static/fonts/atkinson-hyperlegible-mono-latin-600-normal.woff2") format("woff2");
 }
 
-/* Vetlayer site stylesheet. The spec is design/tokens.md; the mockups in design/mockups/ show
+/* VetLayer site stylesheet. The spec is design/tokens.md; the mockups in design/mockups/ show
    each component. One stylesheet for every page. No shadows, no gradients, no dark theme. */
 
 :root {

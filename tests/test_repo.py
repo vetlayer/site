@@ -110,8 +110,8 @@ def test_readme_describes_the_opt_in_badge_and_makes_no_claim_that_is_no_longer_
     readme = (ROOT / "README.md").read_text()
     for needle in (
         "opt-in",
-        "`vetlayer: not enabled`",
-        "`vetlayer: not linted`",
+        "`VetLayer: not enabled`",
+        "`VetLayer: not linted`",
         "never counts",
         "no command yet that stores a scanner or an owner report",
         "up to an hour",
@@ -170,3 +170,26 @@ def test_readme_describes_the_three_caps_and_the_one_sentence_for_them():
     assert "All three have one answer" in readme
     for needle in ("2000 tools", "No report for {host}", "502", "nothing is stored"):
         assert needle in readme, needle
+
+
+# ---------------------------------------------------------------- how the name is written
+
+
+def test_the_name_is_written_one_way_in_every_tracked_file():
+    """VetLayer, wherever a person reads it; lowercase where a machine does. The two places left
+    out are the maintainer's own (`.claude/` and CLAUDE.md)."""
+    old = "Vet" + "layer"  # in two parts, so that this file does not hold it
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    files = [f for f in listed.split("\0") if f]
+    assert "README.md" in files and "vetlayer_site/app.py" in files  # the list is the real one
+    found = [
+        name
+        for name in files
+        if not name.startswith(".claude/")
+        and name != "CLAUDE.md"
+        and (ROOT / name).is_file()
+        and (old in name or old.encode() in (ROOT / name).read_bytes())
+    ]
+    assert found == []

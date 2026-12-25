@@ -133,7 +133,7 @@ These sentences are the site's today. The mockups use them unchanged, and so sho
 - "That host does not have a public internet address."
 - "You can check one server a minute. Wait {seconds} seconds and try again."
 - "Enter an address that starts with https:// and names a host."
-- The email form: "Email me about Vetlayer updates", "Send me updates", and under it "The
+- The email form: "Email me about VetLayer updates", "Send me updates", and under it "The
   address is kept with this server's host name and the time you sent it, and nothing else." On
   the homepage, where there is no server: "We keep the address and the time you sent it, and
   nothing else."

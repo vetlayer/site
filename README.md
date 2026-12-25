@@ -1,6 +1,6 @@
 # vetlayer-site
 
-The public site for [Vetlayer](https://github.com/vetlayer/vetlayer), served at vetlayer.dev.
+The public site for [VetLayer](https://github.com/vetlayer/vetlayer), served at vetlayer.dev.
 
 It has a home page with a form that lints a public MCP server, the design rules at `/rules` (every finding from `vetlayer lint` links to an anchor there, such as `/rules#r9`), an example report at `/example`, and a list of posts. The form only ever runs `tools/list` against the URL a visitor gives; it never calls a tool. A header value entered in the form is used for that one run and is never logged or stored.
 
@@ -16,7 +16,11 @@ The site serves one small script of its own, `vetlayer_site/static/site.js`. It 
 
 ## Link previews
 
-Every page carries a title, a description and an image for the preview a link shows when it is shared: `description`, `og:*` and `twitter:card` tags in `base.html`, with one picture, `vetlayer_site/static/preview.png` (1200 by 630, made from `design/preview.html`, see `design/README.md`). The absolute base of the picture and of `og:url` is one constant, `SITE_URL` in `app.py`, never the request's Host header, and `og:url` is given only on the home page, `/rules`, `/example` and `/posts`. A post's description is its first paragraph as plain text, cut at a word end within 200 characters. A stored report's tags say only that it is a Vetlayer lint report whose link is unlisted: nothing from the server, no host and no id. Error, gone, could-not-lint and thanks pages give the site name and the home page's description, and nothing from the request.
+Every page carries a title, a description and an image for the preview a link shows when it is shared: `description`, `og:*` and `twitter:card` tags in `base.html`, with one picture, `vetlayer_site/static/preview.png` (1200 by 630, made from `design/preview.html`, see `design/README.md`). The absolute base of the picture and of `og:url` is one constant, `SITE_URL` in `app.py`, never the request's Host header, and `og:url` is given only on the home page, `/rules`, `/example` and `/posts`. A post's description is its first paragraph as plain text, cut at a word end within 200 characters. A stored report's tags say only that it is a VetLayer lint report whose link is unlisted: nothing from the server, no host and no id. Error, gone, could-not-lint and thanks pages give the site name and the home page's description, and nothing from the request.
+
+The home page also names the site for search engines, as schema.org `WebSite` microdata (a name and `SITE_URL`, in `index.html`). It is on `/` and on no other page, and adds no script.
+
+The name is written VetLayer wherever a person reads it, and lowercase wherever a machine does (the domain, the packages, the command, the environment names); a test fails if the old spelling, with a small l, comes back.
 
 ## Unlisted reports
 
@@ -76,9 +80,9 @@ A header value (`Authorization` or `X-API-Key` only) is used for that one run. I
 
 A badge says one of three things:
 
-- `vetlayer: 3 critical` (or `0 critical`): the host is listed, and this is the count of critical findings in its newest stored report that came from the scanner or from a run the owner made, if that report is under 7 days old.
-- `vetlayer: not linted`: the host is listed and no such report is stored. This is also what a listed host shows when only visitors have checked it.
-- `vetlayer: not enabled`: every other host, whether or not anyone has checked it. This answer is made without any database query, so it says nothing about the host and works while the database is locked.
+- `VetLayer: 3 critical` (or `0 critical`): the host is listed, and this is the count of critical findings in its newest stored report that came from the scanner or from a run the owner made, if that report is under 7 days old.
+- `VetLayer: not linted`: the host is listed and no such report is stored. This is also what a listed host shows when only visitors have checked it.
+- `VetLayer: not enabled`: every other host, whether or not anyone has checked it. This answer is made without any database query, so it says nothing about the host and works while the database is locked.
 
 A check made by a visitor through the form never counts and never changes a badge, whatever the host. Reports have a source (`visitor`, `scanner` or `owner`, see below); the form always stores `visitor` and nothing in a request can choose another. The site itself has no command yet that stores a scanner or an owner report, so a listed host shows `not linted` until one exists.
 

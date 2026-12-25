@@ -109,7 +109,9 @@ class Loads(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         a = {k: v or "" for k, v in attrs}
-        if tag == "link" and a.get("href"):
+        # A <link> with an itemprop and no rel is a statement (microdata), not a file to fetch.
+        states = "itemprop" in a and "rel" not in a
+        if tag == "link" and a.get("href") and not states:
             self.loaded.append(a["href"])
         if tag in {
             "script",
@@ -147,6 +149,17 @@ class Loads(HTMLParser):
     def handle_data(self, data):
         if self._style and "url(" in data:
             self.inline_url.append(data)
+
+
+def test_only_a_link_that_states_and_does_not_load_is_left_out():
+    url = "https://vetlayer.dev"
+    assert loads(f'<link itemprop="url" href="{url}">').loaded == []
+    for tag in (
+        f'<link href="{url}">',
+        f'<link rel="stylesheet" href="{url}">',
+        f'<link rel="preload" itemprop="url" href="{url}">',
+    ):
+        assert loads(tag).loaded == [url], tag
 
 
 def loads(html: str) -> Loads:

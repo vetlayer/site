@@ -1,4 +1,4 @@
-# Vetlayer site: tokens and components
+# VetLayer site: tokens and components
 
 The direction Nick chose on the design canvas on 2026-12-23 ("Mock 3: merged"), after three
 rounds of mockups and his comments on each. This file and `mockups/` are the spec. Where a
@@ -134,7 +134,7 @@ Two bars on pine: critical over warning.
 <svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><rect x="2" y="4" width="16" height="4" rx="1" fill="var(--mk-crit)"/><rect x="2" y="12" width="16" height="4" rx="1" fill="var(--mk-warn)"/></svg>
 ```
 
-In the header it sits beside the word "Vetlayer" (18px, weight 700). The favicon is the same
+In the header it sits beside the word "VetLayer" (18px, weight 700). The favicon is the same
 two bars on a pine square with rounded corners. The mark is never drawn on the light ground.
 
 ## Status signs

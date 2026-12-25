@@ -71,7 +71,7 @@ MOCKUP_WORDS = [
     "Open the bike shop report",
     "You paste one URL",
     "A public https MCP server over streamable HTTP. If it needs a key, send one header with the run.",
-    "Vetlayer connects and completes the MCP handshake.",
+    "VetLayer connects and completes the MCP handshake.",
     "It asks for the tool list. That list is all it reads.",
     "Never sent. No tool runs.",
     "You read the report",
@@ -102,7 +102,7 @@ def test_the_mockups_words_are_served_exactly(html, words):
 def test_the_hero(html):
     assert (
         "An agent picks a tool from its name, its description and its parameters, and nothing "
-        "else. Vetlayer checks that list against nine of its fourteen published design rules and shows you "
+        "else. VetLayer checks that list against nine of its fourteen published design rules and shows you "
         "where an agent will have to guess."
     ) in html
 
@@ -272,7 +272,7 @@ def test_the_email_form_is_in_the_bands_right_column(html):
     (form,) = re.findall(r"<form.*?</form>", band, re.S)
     assert form.startswith('<form class="mail" method="post" action="/updates">')
     assert band.index("</div>") < band.index("<form")  # after the left column
-    assert '<label class="lab" for="em">Email me about Vetlayer updates</label>' in form
+    assert '<label class="lab" for="em">Email me about VetLayer updates</label>' in form
     (field,) = re.findall(r"<input[^>]*>", form)
     attrs = dict(re.findall(r'([\w-]+)(?:="([^"]*)")?', field.removeprefix("<input").rstrip(">")))
     assert attrs == {
