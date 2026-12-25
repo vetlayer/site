@@ -136,7 +136,7 @@ These sentences are the site's today. The mockups use them unchanged, and so sho
 - The email form: "Email me about VetLayer updates", "Send me updates", and under it "The
   address is kept with this server's host name and the time you sent it, and nothing else." On
   the homepage, where there is no server: "We keep the address and the time you sent it, and
-  nothing else."
+  nothing else." Under both, a link to `/privacy`.
 - On a report, under the email form: "Badges are enabled per host, on request; this report does
   not change any badge." The mockup leaves this line out; the page keeps it, in small text.
 

@@ -62,9 +62,7 @@ RULES_DESCRIPTION = (
     "Fourteen design rules for MCP servers: how a tool list should be written for an agent, "
     "and when the linter fires."
 )
-PRIVACY_DESCRIPTION = (
-    "What this site keeps when you lint a server or leave an email address, and how to reach us."
-)
+PRIVACY_DESCRIPTION = "Privacy on this site, and how to reach us."
 POSTS_DESCRIPTION = "Posts from VetLayer about tools for agents."
 REPORT_TITLE = "A VetLayer lint report"
 REPORT_DESCRIPTION = (

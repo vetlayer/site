@@ -1,8 +1,10 @@
 """The page /privacy ("Privacy and contact"): its words, the links to it, and what it promises
 that a test can look at. Each sentence was read against the code before it was put here."""
 
+import ast
 import re
 import sqlite3
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -19,8 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TEXT = {
     "When you lint a server": [
         "We connect to the address you give, ask for its tool list and disconnect. We never call a "
-        "tool. Anyone with the report's link can open it. If you send a header, we use it for that "
-        "one run and never store or log it."
+        "tool. If you send a header, we use it for that one run and never store or log it."
     ],
     "When you give us your email address": [
         "We keep the address and the time you sent it. If you sent it from a report, we also keep "
@@ -87,6 +88,10 @@ def test_the_page_answers_with_exactly_these_words(client):
     page.feed(main_of(r.text))
     assert page.title == "Privacy and contact"
     assert {h: [" ".join(p.split()) for p in ps] for h, ps in page.sections.items()} == TEXT
+    # And nothing beside them, in whatever element it might stand.
+    everything = " ".join(re.sub(r"<[^>]+>", "", unescape(main_of(r.text))).split())
+    expected = [page.title, *(words for h, ps in TEXT.items() for words in (h, *ps))]
+    assert everything == " ".join(expected)
 
 
 def test_its_links_and_nothing_of_its_own_that_runs(client):
@@ -158,8 +163,10 @@ def removal_commands() -> str:
 
 
 def test_the_removal_commands_of_the_guide_remove_an_address_for_good(tmp_path):
-    """Run as printed, on a real file: every row of the address goes, the others stay, and the
-    address can no longer be read in the file's bytes."""
+    """Run as printed, on a real file, for an address typed with capitals: every row of it goes,
+    the others stay, and it can no longer be read in the file's bytes. No statement leaves a
+    transaction open: at a prompt, a last line without its Enter would then have removed nothing
+    and would hold the lock that the site needs."""
     path = tmp_path / "site.db"
     store = Storage(path)
     for email, host in (
@@ -170,7 +177,12 @@ def test_the_removal_commands_of_the_guide_remove_an_address_for_good(tmp_path):
         store.add_update(email, host)
     commands = removal_commands()
     assert commands.count('"/data/site.db"') == 1 and "someone@example.com" in commands
-    exec(commands.replace("/data/site.db", str(path)), {})  # noqa: S102
+    commands = commands.replace("/data/site.db", str(path))
+    commands = commands.replace("someone@example.com", " Someone@Example.com ")
+    names = {}
+    for statement in ast.parse(commands).body:
+        exec(ast.unparse(statement), names)  # noqa: S102
+        assert "db" not in names or not names["db"].in_transaction, ast.unparse(statement)
     left = sqlite3.connect(path).execute("select email from updates").fetchall()
     assert left == [("rider@shop.example",)]
     store.close()

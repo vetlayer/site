@@ -248,12 +248,11 @@ address = "someone@example.com"
 
 import sqlite3
 
-db = sqlite3.connect("/data/site.db")
+db = sqlite3.connect("/data/site.db", isolation_level=None)
 db.execute("pragma secure_delete = on")
 db.execute("delete from updates where email = ?", (address.strip().lower(),)).rowcount
-db.commit()
 ```
 
-Expect: the `delete` line prints how many entries went, one for the homepage and one for each server they sent it from. `0` means that the address is not there: check the spelling. `secure_delete` overwrites the address in the file; without it the bytes could stay on the disk. If you saved a copy of the list (see Backups), remove the address there too.
+Expect: a number, once the entries are gone; if none appears, press Enter. It is how many went: one for the homepage and one for each server they sent it from. `0` means that the address is not there: check the spelling. If it says `database is locked`, paste the block again. `secure_delete` overwrites the address in the database file; without it the bytes would stay in the file. If you saved a copy of the list (see Backups), remove the address there too.
 
 Backups: the volume has none, by choice (created with `--scheduled-snapshots=false`, and `scheduled_snapshots = false` in `fly.toml`; if `fly volumes show <id>` ever shows them on, run `fly volumes update <id> --scheduled-snapshots=false`; a snapshot would keep reports longer than the 7 days the pages state). Reports expire, so losing them is fine, but the email addresses are kept until deleted, so copy them out now and then by running the select above and saving the result somewhere private.
