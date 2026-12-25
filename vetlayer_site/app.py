@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -116,6 +116,12 @@ CI_COMMAND = f"{LOCAL_COMMAND} {LOCAL_COMMAND_TARGET} --fail-on warning"
 MONTHS = (
     "January February March April May June July August September October November December"
 ).split()
+
+
+def written_date(day: date) -> str:
+    """ "2 March 2026", as the report and the scorecard write a date."""
+    return f"{day.day} {MONTHS[day.month - 1]} {day.year}"
+
 
 # The site's own wording for a server that answered 401 or 403 (see lint_child). Strict on
 # purpose: RunError carries no status of the server, so the sentence is all there is to read.
@@ -289,6 +295,7 @@ def create_app(
     env.globals["number_word"] = number_word
     env.globals["percent"] = percent
     env.filters["grouped"] = grouped
+    env.filters["written_date"] = written_date
     env.globals.update(
         site_url=SITE_URL,
         preview_image=PREVIEW_IMAGE,

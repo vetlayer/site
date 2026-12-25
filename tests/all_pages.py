@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from tests import report_sets
 from tests.conftest import REAL_CONTENT, write_post
+from tests.long_post import BODY, DATE, TITLE
 from tests.test_lint_routes import fake, lint
 from tests.test_report_page import hostile_report
 from vetlayer_site.app import create_app
@@ -17,7 +18,7 @@ from vetlayer_site.settings import Settings
 
 EXPECTED_STATUS = {
     "home": 200, "home-refused": 400, "rules": 200, "example": 200, "posts": 200, "scorecard": 200,
-    "post": 200, "report-clean": 200, "report-hostile": 200, "report-bikeshop": 200,
+    "post": 200, "post-long": 200, "report-clean": 200, "report-hostile": 200, "report-bikeshop": 200,
     "report-gone": 404, "thanks": 200, "email-refused": 400, "404": 404, "405": 405,
     "could-not-lint": 502, "no-report": 502, "500": 500, "home-header-error": 400,
     "email-429": 429, "lint-429": 429, "posts-empty": 200, "503": 503,
@@ -47,6 +48,7 @@ def _site(root: Path, label: str, command=None, posts=True, **kw):
     (content / "rules.md").write_text((REAL_CONTENT / "rules.md").read_text())
     if posts:
         write_post(content, "first", "First", "2026-01-02", "A short post.\n\nSecond paragraph.\n")
+        write_post(content, "long", TITLE, DATE, BODY)
     app = create_app(
         Settings(content_dir=content, data_dir=root / f"data-{label}"),
         lint_command=command or fake("ok"),
@@ -88,6 +90,7 @@ def _build_all(root: Path) -> dict[str, Served]:
     add("scorecard", c.get("/scorecard"), "/scorecard")
     add("posts", c.get("/posts"), "/posts")
     add("post", c.get("/posts/first"), "/posts/first")
+    add("post-long", c.get("/posts/long"), "/posts/long")
     store = app.state.storage
     clean_id = store.put("shop.example", 0, report_sets.clean().model_dump_json())
     add("report-clean", c.get(f"/lint/{clean_id}"), f"/lint/{clean_id}")

@@ -155,6 +155,6 @@ def test_no_rule_of_the_report_part_is_left_that_nothing_uses():
             )
         )
     # state classes the stylesheet itself builds on, and the classes the content renderer makes
-    ignore = {"date", "flat", "prose", "post-list"}
+    ignore = {"date", "flat", "prose", "post-list", "tscroll"}
     unused = sorted(c for c in site_classes() if c not in used and c not in ignore)
     assert not unused, unused
