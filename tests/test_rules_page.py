@@ -391,5 +391,5 @@ def test_r11_says_when_it_fires_in_the_maintainers_words():
     text = (Path(__file__).parent.parent / "content/rules.md").read_text()
     assert (
         "- When it fires: Fires for a write with no idempotency key parameter, unless it sets "
-        "idempotentHint."
+        "idempotentHint to true."
     ) in text

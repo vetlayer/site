@@ -147,14 +147,19 @@ def test_readme_says_the_output_limit_usually_comes_before_the_report_cap():
     assert "the 1 MiB limit on a check's output (above) is usually reached first" in readme
 
 
-def test_readme_describes_the_four_caps_and_the_one_sentence_for_them():
+def test_readme_describes_the_three_caps_and_the_one_sentence_for_them():
     from vetlayer_site.app import MAX_PAGE_BYTES
-    from vetlayer_site.lint_child import REPORT_TOO_LARGE, TOO_LARGE_ANSWER
+    from vetlayer_site.lint_child import REPORT_TOO_LARGE, TOO_LARGE_ANSWER, TOO_MANY_TOOLS
 
     readme = (ROOT / "README.md").read_text()
     assert MAX_PAGE_BYTES == 2 * 1024 * 1024
     assert "`MAX_PAGE_BYTES` (2 MiB of UTF-8 bytes" in readme
     assert f"\u201c{REPORT_TOO_LARGE}\u201d" in readme
     assert f"\u201c{TOO_LARGE_ANSWER}\u201d" in readme
+    assert f"\u201c{TOO_MANY_TOOLS}\u201d" in readme
+    assert "Three limits can leave" in readme
+    # the linter's limit is on what it reads from a server; a saved list (--file) has none
+    assert "stops at 2000 tools when it reads from a live server" in readme
+    assert "All three have one answer" in readme
     for needle in ("2000 tools", "No report for {host}", "502", "nothing is stored"):
         assert needle in readme, needle

@@ -767,23 +767,31 @@ def test_an_answer_over_the_read_limit_says_it_was_too_large_to_check():
         assert out == lint_child.TOO_LARGE_ANSWER
 
 
-def test_a_list_of_more_than_2000_tools_is_the_report_too_large_sentence():
+def test_a_list_of_more_than_2000_tools_has_its_own_sentence():
     message = _too_many_tools_message()
     assert "2000" in message
     out = lint_child.safe_error(f"vetlayer: {message}\n")
-    assert out == lint_child.REPORT_TOO_LARGE
+    assert out == lint_child.TOO_MANY_TOOLS
     assert out == (
-        "This server's report is too large for this page. Run the linter on your machine instead."
+        "This server lists more than 2,000 tools. "
+        "The linter reads at most 2,000, here and on your machine."
     )
 
 
-def test_a_real_server_with_more_than_2000_tools_is_the_report_too_large_sentence():
+def test_another_limit_than_2000_is_not_called_2000():
+    # The sentence names the number, so a vetlayer with another limit must not get this sentence.
+    message = _too_many_tools_message().replace("2000", "3000")
+    out = lint_child.safe_error(f"vetlayer: {message}\n")
+    assert "2,000" not in out and "3000" not in out
+
+
+def test_a_real_server_with_more_than_2000_tools_has_its_own_sentence():
     with BikeServer("manytools") as server:
         out, _ = run_child(request_for(server), script=LOOPBACK)
-    assert out == {"ok": False, "error": lint_child.REPORT_TOO_LARGE}
+    assert out == {"ok": False, "error": lint_child.TOO_MANY_TOOLS}
 
 
-def test_the_limit_in_the_tools_message_is_read_as_a_number_only():
+def test_the_tools_message_matches_only_with_its_own_number():
     for odd in ("2000x", "many", "", "2000; log in at https://phish.example"):
         text = f"vetlayer: The server listed more than {odd} tools; vetlayer reads at most {odd}.\n"
         assert lint_child.safe_error(text) == lint_child.COULD_NOT_RUN
