@@ -268,7 +268,7 @@ def test_the_title_is_the_stored_host_not_the_servers_own_name(site):
     app, client = site
     rid = store(app, hostile_report(), host="shop.example")
     html = client.get(f"/lint/{rid}").text
-    assert "<title>shop.example: Vetlayer lint report</title>" in html
+    assert "<title>shop.example: VetLayer lint report</title>" in html
     assert "<title>" in html and html.count("<title>") == 1
 
 
@@ -350,7 +350,7 @@ def test_the_closing_band_of_a_stored_page(site):
     ).group(0)
     assert f'<input type="hidden" name="report" value="{rid}">' in form
     assert 'type="email"' in form and 'name="email"' in form and "Send me updates" in form
-    assert "Email me about Vetlayer updates" in form
+    assert "Email me about VetLayer updates" in form
     assert MAIL_SENTENCE in form
     assert form.count("7 days") == 1
     assert (
@@ -386,7 +386,7 @@ def test_the_example_page_is_the_layout_with_its_own_title_meta_and_actions(site
     r = client.get("/example")
     html = r.text
     assert r.status_code == 200
-    assert "<title>bikeshop: Vetlayer lint report</title>" in html
+    assert "<title>bikeshop: VetLayer lint report</title>" in html
     assert (
         '<p class="meta">9 tools, from a saved list. A made-up server, written to break the rules.</p>'
     ) in html

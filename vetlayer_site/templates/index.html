@@ -3,12 +3,15 @@
 {% from "_signs.html" import chip %}
 {% from "_rulecols.html" import rulecols %}
 {% from "_mail.html" import mail_form %}
-{% block title %}Vetlayer: lint an MCP server{% endblock %}
+{% block title %}VetLayer: lint an MCP server{% endblock %}
 {% block content %}
 {%- set card = example.card -%}
+{% if og_path == "/" -%}
+<div itemscope itemtype="https://schema.org/WebSite"><meta itemprop="name" content="VetLayer"><link itemprop="url" href="{{ site_url }}"></div>
+{% endif -%}
 <section class="hero"><div class="wrap">
 <h1 class="h1">Agents can’t ask what you meant.</h1>
-<p class="lede">An agent picks a tool from its name, its description and its parameters, and nothing else. Vetlayer checks that list against nine of its fourteen published design rules and shows you where an agent will have to guess.</p>
+<p class="lede">An agent picks a tool from its name, its description and its parameters, and nothing else. VetLayer checks that list against nine of its fourteen published design rules and shows you where an agent will have to guess.</p>
 {{ lint_form(form, "#local") }}
 </div></section>
 <section class="sec"><div class="wrap">
@@ -31,7 +34,7 @@
 <div class="sec-head"><h2 class="h2">A run never calls a tool</h2></div>
 <div class="runline">
 <div class="step"><p class="st">You paste one URL</p><p>A public https MCP server over streamable HTTP. If it needs a key, send one header with the run.</p></div>
-<div class="step"><p class="st mono">initialize</p><p>Vetlayer connects and completes the MCP handshake.</p></div>
+<div class="step"><p class="st mono">initialize</p><p>VetLayer connects and completes the MCP handshake.</p></div>
 <div class="step"><p class="st mono">tools/list</p><p>It asks for the tool list. That list is all it reads.</p></div>
 <div class="step never"><p class="st mono">tools/call</p><p>Never sent. No tool runs.</p></div>
 <div class="step"><p class="st">You read the report</p><p>A few seconds later, at an unlisted link. It is kept for up to 7 days, then deleted.</p></div>

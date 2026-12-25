@@ -50,25 +50,25 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 SITE_URL = "https://vetlayer.dev"
 PREVIEW_IMAGE = f"{SITE_URL}/static/preview.png"
 PREVIEW_ALT = (
-    "The Vetlayer mark, two bars, red over yellow, and the name Vetlayer on deep green, "
+    "The VetLayer mark, two bars, red over yellow, and the name VetLayer on deep green, "
     "over the line “Agents can’t ask what you meant.”"
 )
 # No count of rules here: a run checks a part of the fourteen, and the report page says which.
 HOME_DESCRIPTION = (
-    "Vetlayer checks an MCP server's tool list against published design rules. "
+    "VetLayer checks an MCP server's tool list against published design rules. "
     "Paste a URL. No tool is called."
 )
 RULES_DESCRIPTION = (
     "Fourteen design rules for MCP servers: how a tool list should be written for an agent, "
     "and when the linter fires."
 )
-POSTS_DESCRIPTION = "Posts from Vetlayer about tools for agents."
-REPORT_TITLE = "A Vetlayer lint report"
+POSTS_DESCRIPTION = "Posts from VetLayer about tools for agents."
+REPORT_TITLE = "A VetLayer lint report"
 REPORT_DESCRIPTION = (
     "One MCP server's tool list, checked against published design rules. The link is unlisted."
 )
 # What the pages with nothing of their own to say (errors, thanks, could-not-lint) give a preview.
-GENERIC_PREVIEW = {"og_title": "Vetlayer", "meta_description": HOME_DESCRIPTION}
+GENERIC_PREVIEW = {"og_title": "VetLayer", "meta_description": HOME_DESCRIPTION}
 
 ERROR_TITLES = {404: "Not found", 405: "Method not allowed", 500: "Something went wrong"}
 ERROR_TEXT = {
@@ -414,7 +414,7 @@ def create_app(
         )
         page = build_page(
             report,
-            title=f"{host}: Vetlayer lint report",
+            title=f"{host}: VetLayer lint report",
             meta=meta,
             actions=[
                 ("Download JSON", f"/lint/{report_id}/report.json"),
@@ -612,7 +612,7 @@ def create_app(
     example_markdown = to_markdown(example.report)
     example_page = build_page(
         example.report,
-        title=f"{example.server}: Vetlayer lint report",
+        title=f"{example.server}: VetLayer lint report",
         meta=(
             f"{plural_tools(example.tools)}, from a saved list. "
             "A made-up server, written to break the rules."
@@ -625,7 +625,7 @@ def create_app(
             f"The lint report of a made-up bike shop server with {number_word(example.tools)} "
             "tools, written to break the rules."
         ),
-        og_title=f"{example.server}: Vetlayer lint report",
+        og_title=f"{example.server}: VetLayer lint report",
         og_path="/example",
         current="example",
     )

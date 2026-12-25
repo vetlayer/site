@@ -1,6 +1,7 @@
 """Link previews: every page names its title, description and image, and nothing a visitor or
 a linted server wrote reaches a meta tag."""
 
+import hashlib
 import re
 import struct
 import subprocess
@@ -21,7 +22,7 @@ from vetlayer_site.settings import Settings
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = ROOT / "vetlayer_site" / "static" / "preview.png"
 HOME_DESCRIPTION = (
-    "Vetlayer checks an MCP server's tool list against published design rules. "
+    "VetLayer checks an MCP server's tool list against published design rules. "
     "Paste a URL. No tool is called."
 )
 RULES_DESCRIPTION = (
@@ -31,17 +32,17 @@ RULES_DESCRIPTION = (
 EXAMPLE_DESCRIPTION = (
     "The lint report of a made-up bike shop server with nine tools, written to break the rules."
 )
-POSTS_DESCRIPTION = "Posts from Vetlayer about tools for agents."
-REPORT_TITLE = "A Vetlayer lint report"
+POSTS_DESCRIPTION = "Posts from VetLayer about tools for agents."
+REPORT_TITLE = "A VetLayer lint report"
 REPORT_DESCRIPTION = (
     "One MCP server's tool list, checked against published design rules. The link is unlisted."
 )
 HOSTILE = '"><script>alert(1)</script>&amp;'
 FIXED = {
-    "/": ("Vetlayer: lint an MCP server", HOME_DESCRIPTION, "/"),
+    "/": ("VetLayer: lint an MCP server", HOME_DESCRIPTION, "/"),
     "/rules": (None, RULES_DESCRIPTION, "/rules"),
     "/example": (None, EXAMPLE_DESCRIPTION, "/example"),
-    "/posts": ("Posts - Vetlayer", POSTS_DESCRIPTION, "/posts"),
+    "/posts": ("Posts - VetLayer", POSTS_DESCRIPTION, "/posts"),
 }
 
 
@@ -142,6 +143,17 @@ def test_the_image_ships_in_the_wheel(tmp_path):
     assert "vetlayer_site/static/preview.png" in zipfile.ZipFile(wheel).namelist()
 
 
+def test_the_image_was_made_from_the_source_as_it_is_now():
+    """Nobody reads the words in a picture for us. After a change to the source, make the picture
+    again with the command in design/README.md, look at it, and put both new numbers here."""
+    made = {
+        "design/preview.html": "e757b7bde62f33183b6a7a4b47839b99796865e202f6008f4494e799f30fd4d6",
+        "vetlayer_site/static/preview.png": "ae25866d334726b0710c75b3ef09d9d5d36f7bc046bf47d1c2f18c25bcd99b87",
+    }
+    for name, digest in made.items():
+        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, name
+
+
 def test_the_image_source_has_no_script_or_request_and_names_its_command():
     source = (ROOT / "design" / "preview.html").read_text()
     assert "<script" not in source.lower()
@@ -153,6 +165,30 @@ def test_the_image_source_has_no_script_or_request_and_names_its_command():
 
 
 # ---------------------------------------------------------------- fixed pages
+
+
+def website_items(html: str) -> list[dict[str, str]]:
+    """The page's schema.org WebSite items, as their properties."""
+    items = re.findall(
+        r'<div itemscope itemtype="https://schema\.org/WebSite">(.*?)</div>', html, re.S
+    )
+    return [
+        dict(re.findall(r'<(?:meta|link) itemprop="(\w+)" (?:content|href)="([^"]*)">', item))
+        for item in items
+    ]
+
+
+def test_the_home_page_and_no_other_names_the_site_as_structured_data(tmp_path):
+    from tests.all_pages import build_all
+
+    for name, served in build_all(tmp_path).items():
+        if name == "home":
+            assert website_items(served.html) == [{"name": "VetLayer", "url": SITE_URL}]
+            assert served.html.count("itemprop=") == 2 and served.html.count("itemscope") == 1
+            assert "ld+json" not in served.html  # microdata, so no script tag is added
+        else:  # also the home page's own error and limit answers
+            for word in ("itemscope", "itemprop", "schema.org"):
+                assert word not in served.html, (name, word)
 
 
 def test_the_site_url_is_one_constant():
@@ -171,7 +207,7 @@ def test_a_fixed_page_has_every_tag_once_and_absolute(site, path):
     assert one(html, "description") == description
     assert one(html, "og:description") == description
     assert one(html, "og:type") == "website"
-    assert one(html, "og:site_name") == "Vetlayer"
+    assert one(html, "og:site_name") == "VetLayer"
     assert one(html, "og:image") == f"{SITE_URL}/static/preview.png"
     assert one(html, "og:image:width") == "1200"
     assert one(html, "og:image:height") == "630"
@@ -191,7 +227,7 @@ def test_a_post_describes_itself_with_its_first_paragraph_as_plain_text(site):
     want = "A short opening paragraph with code and a link in it."
     assert one(html, "description") == want
     assert one(html, "og:description") == want
-    assert one(html, "og:title") == head(html).title == 'First <post> "quoted" - Vetlayer'
+    assert one(html, "og:title") == head(html).title == 'First <post> "quoted" - VetLayer'
     assert "og:url" not in tag_values(html)
     assert "<post>" not in html
 
@@ -207,7 +243,7 @@ def test_a_title_with_markup_is_escaped_in_the_tags(site):
     _, client = site
     html = client.get("/posts/first").text
     assert "First <post>" not in html and "&lt;post&gt;" in html
-    assert 'content="First &lt;post&gt; &#34;quoted&#34; - Vetlayer"' in html
+    assert 'content="First &lt;post&gt; &#34;quoted&#34; - VetLayer"' in html
 
 
 @pytest.mark.parametrize("path", ["/", "/rules", "/example", "/posts"])
@@ -260,7 +296,7 @@ def test_the_generic_pages_say_only_the_site_name_and_the_homepage_description(s
     pages.append(client.post("/lint", data={"url": "http://not-https.example/?q=marker99"}))
     for r in pages:
         html = r.text
-        assert one(html, "og:title") == "Vetlayer", r.url
+        assert one(html, "og:title") == "VetLayer", r.url
         assert one(html, "og:description") == HOME_DESCRIPTION, r.url
         assert one(html, "description") == HOME_DESCRIPTION, r.url
         assert one(html, "og:image") == f"{SITE_URL}/static/preview.png"
@@ -279,7 +315,7 @@ def test_could_not_lint_and_no_report_pages_keep_the_host_out_of_every_meta_tag(
         client = TestClient(app, raise_server_exceptions=False, follow_redirects=False)
         r = client.post("/lint", data={"url": "https://secret-host.example/mcp"})
         assert "secret-host.example" in r.text  # the page itself says it, as typed
-        assert one(r.text, "og:title") == "Vetlayer"
+        assert one(r.text, "og:title") == "VetLayer"
         for values in tag_values(r.text).values():
             assert all("secret-host" not in v for v in values)
 

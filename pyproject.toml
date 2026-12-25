@@ -1,7 +1,7 @@
 [project]
 name = "vetlayer-site"
 version = "0.0.1"
-description = "The public site for Vetlayer: the design rules, posts and a lint form."
+description = "The public site for VetLayer: the design rules, posts and a lint form."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"

@@ -96,7 +96,7 @@ def test_the_address_sentence(make):
 
 def test_the_email_form_on_a_report(make):
     wanted = [
-        "Email me about Vetlayer updates",
+        "Email me about VetLayer updates",
         "Send me updates",
         "The address is kept with this server's host name and the time you sent it, and nothing else.",
     ]
@@ -104,7 +104,7 @@ def test_the_email_form_on_a_report(make):
         assert sentence in sentences()
     _, client = make()
     html = client.get(f"/lint/{report_id(lint(client))}").text
-    assert '<label class="lab" for="em">Email me about Vetlayer updates</label>' in html
+    assert '<label class="lab" for="em">Email me about VetLayer updates</label>' in html
     assert '<button class="btn" type="submit">Send me updates</button>' in html
     assert htmllib.escape(wanted[2], quote=False) in html or wanted[2] in html
 
@@ -114,7 +114,7 @@ def test_the_homepage_sentence_is_served_word_for_word(client):
     assert home in sentences()
     html = client.get("/").text
     assert f"<p>{home}</p>" in html
-    assert '<label class="lab" for="em">Email me about Vetlayer updates</label>' in html
+    assert '<label class="lab" for="em">Email me about VetLayer updates</label>' in html
     assert '<button class="btn" type="submit">Send me updates</button>' in html
 
 

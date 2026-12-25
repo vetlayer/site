@@ -6,7 +6,7 @@ from vetlayer.rules import RULES, doc_url
 
 from tests.conftest import SITE_SCRIPT, without_site_script, write_post
 from tests.test_app import assert_security_headers
-from vetlayer_site.app import create_app
+from vetlayer_site.app import SITE_URL, create_app
 from vetlayer_site.content import PostError
 from vetlayer_site.settings import Settings
 
@@ -62,6 +62,8 @@ def test_every_page_is_clean(content_dir):
                 assert not name.startswith("on"), f"{path}: {name}"
                 if tag == "a" and name == "href":
                     continue
+                if tag == "link" and attrs == {"itemprop": "url", "href": SITE_URL}:
+                    continue  # the site's address as microdata: no rel, so nothing is fetched
                 if name in {"src", "href", "action", "data", "srcset", "poster", "formaction"}:
                     assert value and value.startswith("/") and not value.startswith("//"), (
                         f"{path}: <{tag} {name}={value}>"
@@ -78,11 +80,11 @@ def test_home_page(client):
     assert "https://github.com/vetlayer/vetlayer" in hrefs
     assert "/rules" in hrefs
     assert "never stored" in r.text
-    assert "<title>Vetlayer: lint an MCP server</title>" in r.text
+    assert "<title>VetLayer: lint an MCP server</title>" in r.text
     assert '<h1 class="h1">Agents can’t ask what you meant.</h1>' in r.text
     assert (
         "An agent picks a tool from its name, its description and its parameters, and nothing "
-        "else. Vetlayer checks that list against nine of its fourteen published design rules and shows you "
+        "else. VetLayer checks that list against nine of its fourteen published design rules and shows you "
         "where an agent will have to guess." in r.text
     )
 
