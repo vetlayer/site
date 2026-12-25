@@ -16,7 +16,7 @@ from vetlayer_site.app import create_app
 from vetlayer_site.settings import Settings
 
 EXPECTED_STATUS = {
-    "home": 200, "home-refused": 400, "rules": 200, "example": 200, "posts": 200,
+    "home": 200, "home-refused": 400, "rules": 200, "example": 200, "posts": 200, "scorecard": 200,
     "post": 200, "report-clean": 200, "report-hostile": 200, "report-bikeshop": 200,
     "report-gone": 404, "thanks": 200, "email-refused": 400, "404": 404, "405": 405,
     "could-not-lint": 502, "no-report": 502, "500": 500, "home-header-error": 400,
@@ -85,6 +85,7 @@ def _build_all(root: Path) -> dict[str, Served]:
     add("home-refused", lint(c, url="not a url"))
     add("rules", c.get("/rules"), "/rules")
     add("example", c.get("/example"), "/example")
+    add("scorecard", c.get("/scorecard"), "/scorecard")
     add("posts", c.get("/posts"), "/posts")
     add("post", c.get("/posts/first"), "/posts/first")
     store = app.state.storage

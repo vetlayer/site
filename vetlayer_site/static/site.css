@@ -268,6 +268,17 @@ a.btn.ghost { display: inline-block; border: 1.5px solid var(--line2); border-ra
 .rid { font-family: var(--mono); font-size: 14px; color: var(--faint); }
 .rulecols a { color: inherit; text-decoration: none; }
 
+/* the scorecard's tables: a label, then numbers set to the right */
+.nums { width: 100%; max-width: 860px; border-collapse: collapse; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.nums :is(th, td) { text-align: right; vertical-align: baseline; padding: 12px 0 12px 20px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.nums thead th { font-size: 14.5px; color: var(--soft); border-bottom: 2px solid var(--ink); }
+.nums th:first-child { text-align: left; padding-left: 0; white-space: normal; }
+.nums tbody th { font-weight: 400; }
+.nums td:nth-child(2) { font-weight: 700; }
+.nums .rid { color: inherit; }
+.plain { max-width: 68ch; padding-left: 20px; }
+.plain li + li { margin-top: 12px; }
+
 /* two ways table */
 .ways { width: 100%; border-collapse: collapse; line-height: 1.45; }
 .ways th, .ways td { text-align: left; vertical-align: top; padding: 16px 28px 16px 0; border-bottom: 1px solid var(--line); }
@@ -514,6 +525,8 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   .step::after { top: 6px; }
   .step:last-child { padding-bottom: 0; }
   .rulecols { grid-template-columns: 1fr; gap: 24px; }
+  .nums { font-size: 15.5px; }
+  .nums :is(th, td) { padding-left: 12px; }
   .ways thead { display: none; }
   .ways tr { display: block; padding: 14px 0; border-bottom: 1px solid var(--line); }
   .ways th, .ways td { display: block; width: auto; padding: 0; border: 0; }

@@ -38,6 +38,8 @@ from vetlayer_site.runner import (
     RunSlots,
     run_lint,
 )
+from vetlayer_site.scorecard import RULES as SCORECARD_RULES
+from vetlayer_site.scorecard import grouped, load_scorecard, percent
 from vetlayer_site.security import SecurityHeadersMiddleware, with_security_headers
 from vetlayer_site.settings import Settings
 from vetlayer_site.storage import TTL_SECONDS, ReportTooLarge, Storage, StoredReport, valid_email
@@ -285,6 +287,8 @@ def create_app(
     )
     env = make_environment()
     env.globals["number_word"] = number_word
+    env.globals["percent"] = percent
+    env.filters["grouped"] = grouped
     env.globals.update(
         site_url=SITE_URL,
         preview_image=PREVIEW_IMAGE,
@@ -311,6 +315,7 @@ def create_app(
     for rule_id in example.results:
         if rule_id not in on_page:
             raise RulesError(f"{rule_id} is run by the linter, but missing from the rules page")
+    scorecard = load_scorecard()
     posts = load_posts(settings.content_dir / "posts")
     posts_by_slug = {post.slug: post for post in posts}
 
@@ -338,6 +343,7 @@ def create_app(
             example=example,
             page=rules_page,
             local_command=LOCAL_COMMAND,
+            run=scorecard.totals,
             **(
                 {"og_path": "/", "meta_description": HOME_DESCRIPTION}
                 if status == 200
@@ -475,6 +481,21 @@ def create_app(
             og_path="/rules",
             meta_description=RULES_DESCRIPTION,
         )
+
+    @app.get("/scorecard", response_class=HTMLResponse)
+    async def scorecard_page() -> HTMLResponse:
+        # Linked from nowhere, and kept out of search, until the maintainer says otherwise.
+        response = page(
+            "scorecard.html",
+            card=scorecard,
+            n=scorecard.totals,
+            month=MONTHS[scorecard.date.month - 1],
+            rules=SCORECARD_RULES,
+            titles={rule.id: rule.title for group in rules_page.groups for rule in group.rules},
+            **GENERIC_PREVIEW,
+        )
+        response.headers["X-Robots-Tag"] = PRIVATE_HEADERS["X-Robots-Tag"]
+        return response
 
     @app.get("/posts", response_class=HTMLResponse)
     async def post_list() -> HTMLResponse:

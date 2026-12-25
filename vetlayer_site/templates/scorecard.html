@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% macro row(label, key, whole=None) -%}
+<tr><th scope="row">{{ label }}</th><td>{{ n[key] | grouped }}</td><td>{% if whole %}{{ percent(n[key], n[whole]) }}{% endif %}</td></tr>
+{%- endmacro %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">
+{% endblock %}
+{% block title %}Tool lists in the MCP registry, {{ month }} {{ card.date.year }} - Vetlayer{% endblock %}
+{% block content %}
+<section class="rhead"><div class="wrap"><div class="narrow">
+<h1 class="h1 sm">Tool lists in the MCP registry, {{ month }} {{ card.date.year }}</h1>
+<p class="lede">On {{ card.date.day }} {{ month }} {{ card.date.year }} we asked {{ n["contacted.hosts"] | grouped }} hosts in the public MCP registry for their tool list. No key was sent and no tool was called.</p>
+<p class="sub">The numbers are about tool lists as written. They do not say what a server does. No server is named.</p>
+</div></div></section>
+<section class="sec"><div class="wrap">
+<div class="sec-head"><h2 class="h2" id="answers">What the hosts answered</h2></div>
+<table class="nums" aria-labelledby="answers">
+<thead><tr><th scope="col">Answer</th><th scope="col">Hosts</th><th scope="col">Share</th></tr></thead>
+<tbody>
+{{ row("A tool list, with no key sent", "contacted.ok", "contacted.hosts") }}
+{{ row("Asked for credentials (HTTP 401 or 403)", "contacted.auth_required", "contacted.hosts") }}
+{{ row("No readable tool list, for another reason", "contacted.error", "contacted.hosts") }}
+{{ row("No connection, or no answer in time", "contacted.unreachable", "contacted.hosts") }}
+{{ row("A compressed reply, which the linter does not read", "contacted.compressed", "contacted.hosts") }}
+</tbody></table>
+</div></section>
+<section class="sec"><div class="wrap">
+<div class="sec-head"><h2 class="h2" id="lists">The {{ n["answered.servers"] | grouped }} tool lists</h2><p class="sub">They hold {{ n["answered.tools.total"] | grouped }} tools. The median list has {{ n["answered.tools.median"] }}, and nine in ten have {{ n["answered.tools.p90"] }} or fewer.</p></div>
+<table class="nums" aria-labelledby="lists">
+<thead><tr><th scope="col">Lists with</th><th scope="col">Lists</th><th scope="col">Share</th></tr></thead>
+<tbody>
+{{ row("At least one critical finding", "answered.with_critical", "answered.servers") }}
+{{ row("A warning, and no critical finding", "answered.warnings_only", "answered.servers") }}
+{{ row("No critical finding and no warning", "answered.no_critical_no_warning", "answered.servers") }}
+{{ row("No finding at all (part of the line above)", "answered.no_findings", "answered.servers") }}
+{{ row("More than " ~ n["answered.tools.budget"] ~ " tools", "answered.tools.over_budget", "answered.servers") }}
+{{ row("No tools", "answered.tools.empty_lists", "answered.servers") }}
+{{ row("No tool that looks like a write", "answered.no_write_tool", "answered.servers") }}
+{{ row("readOnlyHint or destructiveHint on at least one tool", "answered.read_or_destructive_hint", "answered.servers") }}
+</tbody></table>
+<p class="note">All lists together have {{ n["answered.findings.critical"] | grouped }} critical findings, {{ n["answered.findings.warning"] | grouped }} warnings and {{ n["answered.findings.info"] | grouped }} info findings.</p>
+</div></section>
+<section class="sec"><div class="wrap">
+<div class="sec-head"><h2 class="h2" id="by-rule">By rule</h2><p class="sub">How many of the {{ n["answered.servers"] | grouped }} lists have at least one finding of a rule, and how many findings there are in all. {{ number_word(rules | length) | capitalize }} of the fourteen rules read a tool list.</p></div>
+<table class="nums by" aria-labelledby="by-rule">
+<thead><tr><th scope="col">Rule</th><th scope="col">Lists</th><th scope="col">Share</th><th scope="col">Findings</th></tr></thead>
+<tbody>
+{% for id in rules -%}
+<tr><th scope="row"><a href="/rules#{{ id | lower }}"><span class="rid">{{ id }}</span> {{ titles[id] }}</a></th><td>{{ n["rules." ~ id ~ ".servers"] | grouped }}</td><td>{{ percent(n["rules." ~ id ~ ".servers"], n["answered.servers"]) }}</td><td>{{ n["rules." ~ id ~ ".findings"] | grouped }}</td></tr>
+{% endfor -%}
+</tbody></table>
+</div></section>
+<section class="sec"><div class="wrap">
+<div class="sec-head"><h2 class="h2">What the numbers leave out</h2></div>
+<ul class="plain">
+<li>The tables of lists and rules do not cover the {{ n["limits.not_answered"] | grouped }} hosts ({{ percent(n["limits.not_answered"], n["contacted.hosts"]) }}) whose tool list we did not read.</li>
+<li>A host we could not connect to was tried a second time.</li>
+<li>Each host was asked at one address. {{ n["limits.endpoints_not_contacted"] | grouped }} other addresses on the same hosts are in the registry and were not asked. The registry's current entries list {{ n["registry.remote_endpoints"] | grouped }} public https addresses in all.</li>
+<li>Ten domains hold {{ n["limits.hosts_under_ten_largest_domains"] | grouped }} of the hosts ({{ percent(n["limits.hosts_under_ten_largest_domains"], n["contacted.hosts"]) }}). Each host counts once, so those domains weigh more than the others.</li>
+<li>Every list was read by the linter at commit <a href="https://github.com/vetlayer/vetlayer/commit/{{ card.commit }}" rel="noreferrer">{{ card.commit[:7] }}</a>. A later version may count differently.</li>
+</ul>
+</div></section>
+{% endblock %}
