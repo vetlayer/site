@@ -8,13 +8,13 @@
 <section class="tail"><div class="wrap">
 <div class="prose">
 <h2>When you lint a server</h2>
-<p>We connect to the address you give, ask for its tool list and disconnect. We never call a tool. If you send a header, we use it for that one run and never store or log it.</p>
+<p>We connect to the address you give, ask for its tool list and disconnect. We never call a tool. We keep the report and the server's host name. Anyone with the report's link can open it for up to 7 days. After that we delete both, normally within an hour. If you sent us your email address from the report, we keep the host name with it. If you send a header, we use it for that one run and never store or log it.</p>
 <h2>When you give us your email address</h2>
 <p>We keep the address and the time you sent it. If you sent it from a report, we also keep that server's host name. We use it only to send VetLayer updates. We don't sell it or share it. To be removed, write to <a href="mailto:hello@vetlayer.dev">hello@vetlayer.dev</a> and we will delete it.</p>
 <h2>When you visit</h2>
-<p>We set no cookies and run no analytics. We use your IP address to limit how often one visitor can run a lint; it is held in memory and never stored. The site runs on Fly.io, which handles the traffic and may keep logs of its own.</p>
+<p>We set no cookies and run no analytics. We use your IP address to limit how often one visitor can run a lint or send an email address; it is held in memory and never stored. The site runs on Fly.io, which handles the traffic and may keep logs of its own.</p>
 <h2>Contact</h2>
-<p>VetLayer is run by Nick Wisehart. Write to <a href="mailto:hello@vetlayer.dev">hello@vetlayer.dev</a>, also if we contacted your server for the scorecard and you would rather we didn't. To report a security problem in the linter, use the form at <a href="https://github.com/vetlayer/vetlayer/security" rel="noreferrer">https://github.com/vetlayer/vetlayer/security</a>.</p>
+<p>VetLayer is run by Nick Wisehart. Write to <a href="mailto:hello@vetlayer.dev">hello@vetlayer.dev</a>. If our December scan of the public MCP registry contacted your server and you would rather we didn't, tell us there too. To report a security problem in the linter, use the form at <a href="https://github.com/vetlayer/vetlayer/security" rel="noreferrer">https://github.com/vetlayer/vetlayer/security</a>.</p>
 </div>
 </div></section>
 {% endblock %}

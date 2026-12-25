@@ -21,7 +21,10 @@ ROOT = Path(__file__).resolve().parent.parent
 TEXT = {
     "When you lint a server": [
         "We connect to the address you give, ask for its tool list and disconnect. We never call a "
-        "tool. If you send a header, we use it for that one run and never store or log it."
+        "tool. We keep the report and the server's host name. Anyone with the report's link can "
+        "open it for up to 7 days. After that we delete both, normally within an hour. If you sent "
+        "us your email address from the report, we keep the host name with it. If you send a "
+        "header, we use it for that one run and never store or log it."
     ],
     "When you give us your email address": [
         "We keep the address and the time you sent it. If you sent it from a report, we also keep "
@@ -30,13 +33,13 @@ TEXT = {
     ],
     "When you visit": [
         "We set no cookies and run no analytics. We use your IP address to limit how often one "
-        "visitor can run a lint; it is held in memory and never stored. The site runs on Fly.io, "
-        "which handles the traffic and may keep logs of its own."
+        "visitor can run a lint or send an email address; it is held in memory and never stored. "
+        "The site runs on Fly.io, which handles the traffic and may keep logs of its own."
     ],
     "Contact": [
-        "VetLayer is run by Nick Wisehart. Write to hello@vetlayer.dev, also if we contacted your "
-        "server for the scorecard and you would rather we didn't. To report a security problem in "
-        "the linter, use the form at https://github.com/vetlayer/vetlayer/security."
+        "VetLayer is run by Nick Wisehart. Write to hello@vetlayer.dev. If our December scan of the "
+        "public MCP registry contacted your server and you would rather we didn't, tell us there "
+        "too. To report a security problem in the linter, use the form at https://github.com/vetlayer/vetlayer/security."
     ],
 }
 
