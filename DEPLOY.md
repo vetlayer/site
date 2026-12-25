@@ -223,7 +223,7 @@ fly logs
 
 Expect: uvicorn's start-up lines and nothing about visitors: the site has no access log and logs nothing itself.
 
-Read and delete the email addresses in the `updates` table. An address comes from a report page (kept with the host name of that report) or from the homepage (kept with the time only, so the host column is empty). There is no `sqlite3` program in the image, so use Python:
+Read the email addresses in the `updates` table. An address comes from a report page (kept with the host name of that report) or from the homepage (kept with the time only, so the host column is empty). There is no `sqlite3` program in the image, so use Python:
 
 ```
 fly ssh console
@@ -237,10 +237,23 @@ import sqlite3
 
 db = sqlite3.connect("/data/site.db")
 db.execute("select email, host, created from updates order by created").fetchall()
-db.execute("delete from updates where email = 'someone@example.com'")
-db.commit()
 ```
 
 `created` is a Unix time. Leave with `exit()` and then `exit`.
+
+Remove one address, when someone writes to hello@vetlayer.dev. Start Python as above, put their address in the first line, and paste the whole block:
+
+```python
+address = "someone@example.com"
+
+import sqlite3
+
+db = sqlite3.connect("/data/site.db")
+db.execute("pragma secure_delete = on")
+db.execute("delete from updates where email = ?", (address.strip().lower(),)).rowcount
+db.commit()
+```
+
+Expect: the `delete` line prints how many entries went, one for the homepage and one for each server they sent it from. `0` means that the address is not there: check the spelling. `secure_delete` overwrites the address in the file; without it the bytes could stay on the disk. If you saved a copy of the list (see Backups), remove the address there too.
 
 Backups: the volume has none, by choice (created with `--scheduled-snapshots=false`, and `scheduled_snapshots = false` in `fly.toml`; if `fly volumes show <id>` ever shows them on, run `fly volumes update <id> --scheduled-snapshots=false`; a snapshot would keep reports longer than the 7 days the pages state). Reports expire, so losing them is fine, but the email addresses are kept until deleted, so copy them out now and then by running the select above and saving the result somewhere private.

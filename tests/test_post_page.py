@@ -66,6 +66,7 @@ SET = [
     ("", ".prose :where(code)", "box-decoration-break", "clone"),
     ("", ".prose :where(code)", "-webkit-box-decoration-break", "clone"),
     ("", ".prose li > :is(ul, ol)", "margin-top", ".4em"),
+    ("", ".prose > :first-child", "margin-top", "0"),
     ("", ".prose .tscroll", "overflow-x", "auto"),
     ("", ".prose pre", "overflow-x", "auto"),
     ("", ".prose pre", "border-radius", "8px"),

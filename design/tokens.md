@@ -178,7 +178,7 @@ there is a library of posts; the `/posts` routes stay. At 640px and under the li
 second row under the name.
 
 **Footer** (all pages). Pine. The mark on a tile with the name, the sentence "The vetting
-layer for MCP servers. Open source, Apache 2.0.", then Rules and GitHub.
+layer for MCP servers. Open source, Apache 2.0.", then Rules, GitHub and Privacy.
 
 **The form** (landing, form-states, could-not-lint, report-gone). A panel with the label
 "Server URL", the input, the button "Lint this server", one helper sentence and the option

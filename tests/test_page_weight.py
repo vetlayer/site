@@ -59,6 +59,7 @@ HTML_BUDGET = {
     "posts-empty": (2_900, 1_050, "a short page"),
     "503": (3_000, 1_150, "a short page"),
     "scorecard": (8_800, 2_950, "three tables of counts and four sentences; 15 percent"),
+    "privacy": (4_500, 1_800, "four short sections of text; 15 percent"),
     "posts": (3_000, 1_100, "a short list"),
     "post": (2_850, 1_100, "the page around a short post; a long post adds its own text"),
     "post-long": (
