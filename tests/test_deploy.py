@@ -276,12 +276,13 @@ def test_the_status_paragraph_says_what_was_run_and_what_was_not():
     assert "https://vetlayer-site.fly.dev" in status
     assert "502" in status and "429" in status
     assert "steps 1 to 5 have been run and work as written" in status
-    # step 7 is written with the domain, which was not attached at the first deploy
-    assert "The checks in step 7 passed at `vetlayer-site.fly.dev`" in status
+    assert "Step 6 (domain) was run on 2026-12-25 and works as written" in status
+    assert "The checks in step 7 passed at `vetlayer-site.fly.dev` and at `vetlayer.dev`" in status
     # not run yet, by name
-    for part in ("step 6", "step 8", "step 9", "Stopping the site"):
-        assert part in status, part
-    assert "Not run yet" in status
+    not_run = status[status.index("Not run yet") :]
+    for part in ("step 8", "step 9", "Stopping the site"):
+        assert part in not_run, part
+    assert "step 6" not in not_run
     assert "Every `fly` command below is not tested" not in guide
     # the docker-only claim and the "checked against the documentation" claim stay true
     assert "checked against Fly's documentation" in status and "not run" in status
@@ -344,7 +345,7 @@ def test_step_7_links_to_the_stopping_section_instead_of_repeating_it():
     assert "Stopping the site" in step and "#stopping-the-site" in step
 
 
-def test_launch_day_names_the_domain_commands_and_says_www_is_not_set_up():
+def test_launch_day_names_the_domain_commands_and_says_www_is_a_redirect_at_cloudflare():
     text = _section("Launch day")
     for part in (
         "fly certs add vetlayer.dev",
@@ -356,7 +357,13 @@ def test_launch_day_names_the_domain_commands_and_says_www_is_not_set_up():
         "laptop",
     ):
         assert part in text, part
-    assert "`www.vetlayer.dev` is not set up." in text
+    assert "Done on 2026-12-25" in text
+    assert "`www.vetlayer.dev` is a redirect to `vetlayer.dev`, set at Cloudflare" in text
+    assert "not set up" not in text
+    step = _step(6)
+    assert "Run on 2026-12-25" in step and "redirect" in step
+    for name in ("`www.vetlayer.dev`", "`vetlayer.app`", "`vetlayer.io`"):
+        assert name in step, name
 
 
 def test_every_link_inside_the_guide_goes_to_a_heading():
@@ -393,7 +400,7 @@ def test_no_ai_model_and_no_secret_in_deploy_md():
 # ---------------------------------------------------------------- "After a deploy" is what the site answers
 
 ADDRESS = re.compile(
-    r"^- (https://vetlayer-site\.fly\.dev(/[^\s#]*)(#\S+)?)\n  (\d{3})\. (.*)$", re.MULTILINE
+    r"^- (https://vetlayer\.dev(/[^\s#]*)(#\S+)?)\n  (\d{3})\. (.*)$", re.MULTILINE
 )
 
 
@@ -440,4 +447,5 @@ def test_after_a_deploy_says_what_works_on_a_phone_and_what_domain_to_use():
     assert "Everything in this list works on a phone" in text and "Step 7 needs the laptop" in text
     # the first deploy is older than one of the files, and the site has no robots.txt
     assert "`13cab67`" in text and "`preview.png`" in text and "robots.txt" not in text
-    assert "open them at `vetlayer.dev` as well" in text and "step 6" in text
+    assert "https://vetlayer-site.fly.dev" in text and "answers too" in text
+    assert "until step 6" not in text
