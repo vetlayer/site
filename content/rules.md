@@ -50,6 +50,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R8. Errors are instructions.** An error tells the agent what to do next: which parameter was wrong, what a valid value looks like, which tool to call instead.
 
+- When it fires: Fires for an error of fewer than 15 words, or one that names no tool and no parameter.
 - Severity: warning
 - Checked from: a recorded session
 
@@ -83,10 +84,12 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R13. A playbook ships only if the plain-text version works.** If steps a person could follow cannot finish with the tools that exist, the playbook is hiding a missing tool.
 
+- When it fires: Fires for a playbook that names a tool the server does not have.
 - Severity: critical
 - Checked from: your playbooks
 
 **R14. Bound every result.** Cap inline results, page every list, and return a summary with a pointer for large payloads.
 
+- When it fires: Fires for a result larger than the cap.
 - Severity: warning
 - Checked from: a recorded session

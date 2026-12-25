@@ -166,9 +166,33 @@ def test_each_rule_is_an_article_with_its_text_from_the_file(articles):
         assert parts.get("rf") == rule.fires  # None when the file has no sentence
 
 
-def test_rules_without_a_fires_sentence_have_no_empty_paragraph(articles, html):
-    for rid in ("r8", "r13", "r14"):
-        assert "rf" not in articles[rid]["parts"], rid
+FIRES_OF_THE_LATER_RULES = {
+    "r8": "Fires for an error of fewer than 15 words, or one that names no tool and no parameter.",
+    "r13": "Fires for a playbook that names a tool the server does not have.",
+    "r14": "Fires for a result larger than the cap.",
+}
+
+
+def test_every_rule_says_when_it_fires(articles):
+    """The maintainer's words for the three rules that had no sentence, and none is left without."""
+    assert len(articles) == 14
+    for rid, article in articles.items():
+        assert article["parts"].get("rf"), rid
+    for rid, sentence in FIRES_OF_THE_LATER_RULES.items():
+        assert articles[rid]["parts"]["rf"] == sentence
+
+
+def test_a_rule_without_a_fires_sentence_has_no_empty_paragraph(content_dir):
+    """The file may leave it out for a rule that is not checked from a tool list."""
+    path = content_dir / "rules.md"
+    line = f"- When it fires: {FIRES_OF_THE_LATER_RULES['r14']}\n"
+    text = path.read_text()
+    assert text.count(line) == 1
+    path.write_text(text.replace(line, ""))
+    html = make_client(content_dir).get("/rules").text
+    page = Rules()
+    page.feed(html)
+    assert "rf" not in page.articles["r14"]["parts"] and "rf" in page.articles["r13"]["parts"]
     assert '<p class="rf"></p>' not in html
 
 
