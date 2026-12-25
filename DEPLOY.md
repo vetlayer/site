@@ -2,13 +2,13 @@
 
 For the maintainer only. Agent sessions never run any of this.
 
-Status of these instructions: first deployed on 2026-12-24 from `13cab67` to https://vetlayer-site.fly.dev. The `fly` commands in steps 1 to 5 have been run and work as written. The checks in step 7 passed at `vetlayer-site.fly.dev` (the forged header check gave 502, then 429). Not run yet: step 6 (domain), step 8 (badge), step 9 (update, roll back, email addresses) and "Stopping the site". The flags in those were checked against Fly's documentation but not run. Read the output of each step before the next.
+Status of these instructions: first deployed on 2026-12-24 from `13cab67` to https://vetlayer-site.fly.dev. The `fly` commands in steps 1 to 5 have been run and work as written. Step 6 (domain) was run on 2026-12-25 and works as written. The checks in step 7 passed at `vetlayer-site.fly.dev` and at `vetlayer.dev` (the forged header check gave 502, then 429 each time). Not run yet: step 8 (badge), step 9 (update, roll back, email addresses) and "Stopping the site". The flags in those were checked against Fly's documentation but not run. Read the output of each step before the next.
 
 The site must run as exactly one machine: the rate limits are kept in the memory of one process, and the volume belongs to one machine.
 
 ## Launch day
 
-These commands need the laptop; run them from the repository. The steps are in [step 6](#6-domain-and-certificate); this is the short form.
+Done on 2026-12-25. These commands need the laptop; run them from the repository. The steps are in [step 6](#6-domain-and-certificate); this is the short form.
 
 ```
 fly certs add vetlayer.dev
@@ -22,7 +22,7 @@ fly certs check vetlayer.dev
 
 Run it until it says the certificate is issued.
 
-`www.vetlayer.dev` is not set up.
+`www.vetlayer.dev` is a redirect to `vetlayer.dev`, set at Cloudflare. Fly knows nothing of it, and no certificate for it is needed at Fly.
 
 ## Stopping the site
 
@@ -60,23 +60,23 @@ Things that do not work as a pause:
 
 One tap each. Everything in this list works on a phone. Step 7 needs the laptop: [the checks](#7-checks-after-the-deploy).
 
-These use Fly's address, which works before the domain is attached. After [step 6](#6-domain-and-certificate), open them at `vetlayer.dev` as well. Step 7 is written with `vetlayer.dev`: until step 6 is done, use `vetlayer-site.fly.dev` there.
+Fly's own address, https://vetlayer-site.fly.dev, answers too. Use it if the domain itself may be the problem.
 
 `preview.png` is newer than the first deploy: `13cab67` does not have it.
 
-- https://vetlayer-site.fly.dev/healthz
+- https://vetlayer.dev/healthz
   200. The word `ok`.
-- https://vetlayer-site.fly.dev/
+- https://vetlayer.dev/
   200. The headline `Agents can’t ask what you meant` and the form.
-- https://vetlayer-site.fly.dev/rules#r9
+- https://vetlayer.dev/rules#r9
   200. `Fourteen design rules`, scrolled to rule 9.
-- https://vetlayer-site.fly.dev/example
+- https://vetlayer.dev/example
   200. The report for the bike shop, `bikeshop`.
-- https://vetlayer-site.fly.dev/static/site.css
+- https://vetlayer.dev/static/site.css
   200. Style rules, starting with `@font-face`.
-- https://vetlayer-site.fly.dev/static/preview.png
+- https://vetlayer.dev/static/preview.png
   200. The link-preview picture.
-- https://vetlayer-site.fly.dev/lint/bbbbbbbbbbbbbbbbbbbbbb
+- https://vetlayer.dev/lint/bbbbbbbbbbbbbbbbbbbbbb
   404. The page `This report is gone`.
 
 ## 1. Install flyctl and log in
@@ -155,6 +155,8 @@ Expect: Fly builds the image from `Dockerfile` (a remote build), starts one mach
 
 ## 6. Domain and certificate
 
+Run on 2026-12-25; it works as written.
+
 ```
 fly certs add vetlayer.dev
 fly certs check vetlayer.dev
@@ -164,9 +166,11 @@ Expect: `fly certs add` prints the A and AAAA records (and possibly an AAAA/CNAM
 
 If the DNS is at Cloudflare, set both records to "DNS only" (the gray cloud, not the orange one). Behind Cloudflare's proxy every visitor reaches the site from Cloudflare's address, and the rate limit would then count all visitors as one.
 
+`www.vetlayer.dev`, `vetlayer.app` and `vetlayer.io` redirect to `vetlayer.dev`. The redirects are set at Cloudflare, not at Fly and not in this repository.
+
 ## 7. Checks after the deploy
 
-Run these against the live site (which address: see [After a deploy](#after-a-deploy)).
+Run these against the live site.
 
 1. Health: `curl -i https://vetlayer.dev/healthz` answers `200`.
 2. A rule anchor: `curl -s https://vetlayer.dev/rules | grep -c 'id="r9"'` prints `1`; open https://vetlayer.dev/rules#r9 in a browser and it scrolls to rule 9.
