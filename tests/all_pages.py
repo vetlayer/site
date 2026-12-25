@@ -17,7 +17,7 @@ from vetlayer_site.app import create_app
 from vetlayer_site.settings import Settings
 
 EXPECTED_STATUS = {
-    "home": 200, "home-refused": 400, "rules": 200, "example": 200, "posts": 200, "scorecard": 200,
+    "home": 200, "home-refused": 400, "rules": 200, "example": 200, "posts": 200, "scorecard": 200, "privacy": 200,
     "post": 200, "post-long": 200, "report-clean": 200, "report-hostile": 200, "report-bikeshop": 200,
     "report-gone": 404, "thanks": 200, "email-refused": 400, "404": 404, "405": 405,
     "could-not-lint": 502, "no-report": 502, "500": 500, "home-header-error": 400,
@@ -40,6 +40,7 @@ class Served:
     status: int
     html: str
     path: str = ""
+    set_cookie: str | None = None
 
 
 def _site(root: Path, label: str, command=None, posts=True, **kw):
@@ -80,7 +81,7 @@ def _build_all(root: Path) -> dict[str, Served]:
 
     def add(name, r, path=""):
         assert "text/html" in r.headers["content-type"], name
-        out[name] = Served(name, r.status_code, r.text, path)
+        out[name] = Served(name, r.status_code, r.text, path, r.headers.get("set-cookie"))
 
     app, c = _site(root, "main")
     add("home", c.get("/"), "/")
@@ -88,6 +89,7 @@ def _build_all(root: Path) -> dict[str, Served]:
     add("rules", c.get("/rules"), "/rules")
     add("example", c.get("/example"), "/example")
     add("scorecard", c.get("/scorecard"), "/scorecard")
+    add("privacy", c.get("/privacy"), "/privacy")
     add("posts", c.get("/posts"), "/posts")
     add("post", c.get("/posts/first"), "/posts/first")
     add("post-long", c.get("/posts/long"), "/posts/long")

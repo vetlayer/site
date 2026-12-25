@@ -62,6 +62,7 @@ RULES_DESCRIPTION = (
     "Fourteen design rules for MCP servers: how a tool list should be written for an agent, "
     "and when the linter fires."
 )
+PRIVACY_DESCRIPTION = "Privacy on this site, and how to reach us."
 POSTS_DESCRIPTION = "Posts from VetLayer about tools for agents."
 REPORT_TITLE = "A VetLayer lint report"
 REPORT_DESCRIPTION = (
@@ -503,6 +504,10 @@ def create_app(
         )
         response.headers["X-Robots-Tag"] = PRIVATE_HEADERS["X-Robots-Tag"]
         return response
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    async def privacy() -> HTMLResponse:
+        return page("privacy.html", og_path="/privacy", meta_description=PRIVACY_DESCRIPTION)
 
     @app.get("/posts", response_class=HTMLResponse)
     async def post_list() -> HTMLResponse:

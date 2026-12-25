@@ -93,12 +93,16 @@ def test_header_has_the_four_links_in_order(pages):
         assert header == [("VetLayer", "/")] + NAV, path
 
 
-def test_footer_has_the_sentence_and_two_links(pages):
+def test_footer_has_the_sentence_and_three_links(pages):
     for path, r in pages.items():
         assert "The vetting layer for MCP servers. Open source, Apache 2.0." in r.text, path
         footer = [(a[2].strip(), a[1]["href"]) for a in links(r.text) if a[0] == "footer"]
         assert r.text.count("</span>VetLayer</span>") == 1, path  # the name in the footer
-        assert footer == [("Rules", "/rules"), ("GitHub", "https://github.com/vetlayer/vetlayer")]
+        assert footer == [
+            ("Rules", "/rules"),
+            ("GitHub", "https://github.com/vetlayer/vetlayer"),
+            ("Privacy", "/privacy"),
+        ]
         assert re.search(r'<footer class="foot pine">', r.text)
 
 

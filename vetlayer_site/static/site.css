@@ -469,9 +469,10 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
 .rc dt { color: var(--soft); font-size: 14px; }
 .rc dd { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 
-/* prose: a post, set for long reading */
+/* prose: a post, set for long reading, and the privacy page */
 .prose { max-width: 60ch; padding-bottom: 80px; line-height: 1.6; overflow-wrap: anywhere; }
 .prose > * + * { margin-top: 1.1em; }
+.prose > :first-child { margin-top: 0; }
 .prose :is(li, blockquote) > * + * { margin-top: .6em; }
 .prose h1, .prose h2, .prose h3, .prose h4 { text-wrap: balance; }
 .prose h1 { font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -.018em; margin-top: 1.4em; }
