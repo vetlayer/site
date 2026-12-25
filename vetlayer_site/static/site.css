@@ -570,3 +570,70 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   .tail { padding-bottom: 48px; }
   .prose { padding-bottom: 48px; }
 }
+
+/* paper: a report, and any page, printed. The chosen side of the switch is the one that prints
+   (the screen rules that pick a view are not touched here). Rows that are closed on screen are
+   opened with ::details-content, where a browser has it. Paper has no tint, with background
+   graphics on or off, so every surface is white and every text color is the light page's. */
+@media print {
+  @page { margin: 14mm; }
+  :root, .pine {
+    --ground: #FFFFFF;
+    --ground2: #FFFFFF;
+    --sheet: #FFFFFF;
+    --sheet2: #FFFFFF;
+    --field: #FFFFFF;
+    --ink: #10231C;
+    --soft: #394E45;
+    --faint: #55695F;
+    --line: #A9C7B5;
+    --line2: #86AD98;
+    --accent: #0A5A42;
+    --on-accent: #FFFFFF;
+    --link: #0A5A42;
+    --crit: #8A2A23;
+    --crit-tint: #FFFFFF;
+    --warn: #644A00;
+    --warn-tint: #FFFFFF;
+    --ok: #0A5A42;
+    --ok-tint: #FFFFFF;
+    --need: #4A6157;
+    --code-bg: #FFFFFF;
+    --code-ink: #10231C;
+    --code-dim: #394E45;
+    --mast-bg: #FFFFFF;
+    --mast-ink: #10231C;
+  }
+  html { background: #fff; }
+  body { background: none; font-size: 15px; }
+  .pine { background: none; }
+  .wrap { width: 100%; }
+
+  /* gone: the header and footer, every form, the Copy and Download links, the switch, the
+     column heads of the rule list, a chevron and the "show the other" line (its rows are open) */
+  .mast, .foot, form, .ask, .mail, .cmd .copy, .rhead .acts, .seg, .rec-head { display: none; }
+  .sec, .block, .rhead, .closing { padding-top: 16px; padding-bottom: 8px; }
+  .block:last-of-type { padding-bottom: 8px; }
+  .closing .next { display: block; }
+
+  /* closed rows are open on paper; in a rule of its own, for a browser that does not know it */
+  details::details-content { content-visibility: visible; height: auto; }
+  @supports selector(details::details-content) {
+    .more-rows > summary, .chev { display: none; }
+  }
+
+  /* what a tint said on screen, a border and a word say on paper */
+  .chip { border: 1px solid currentColor; }
+  .chip .vh { position: static; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip: auto; white-space: nowrap; }
+  .steps .chip { white-space: normal; line-height: 1.25; }
+  a.tile, a.tile.t-crit, a.tile.t-warn, a.tile.t-ok { border-color: var(--line2); }
+  .panel, .rec, .mail, .cmd { border-color: var(--line2); }
+  .btn, a.btn { background: none; color: var(--ink); border: 1.5px solid var(--line2); }
+  .cmd { background: none; color: var(--ink); border: 1.5px solid var(--line2); padding: 8px 14px; }
+  .cmd .p { color: var(--soft); }
+  a { color: var(--ink); }
+
+  /* no finding is cut across pages when it is shorter than one; a heading stays with its text */
+  .sub, .rec-row, .tool, .steps li, .panel, .digest, .strip, .rec-body > :not(.more-rows, .ev), .tool-body .finds li, .ev tr, .cmd, .mail, .closing .next { break-inside: avoid; }
+  h1, h2, h3, .k, summary, .views-head, .sub { break-after: avoid; }
+}

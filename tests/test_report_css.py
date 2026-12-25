@@ -128,8 +128,12 @@ def test_the_exceptions_are_few_and_each_has_a_reason():
     assert all(len(reason) > 20 for reason in EXCEPTIONS.values())
 
 
-def test_the_site_has_no_print_rules_yet():
-    assert "@media print" not in CSS_NO_COMMENTS
+def test_the_print_rules_are_one_block_at_the_end_and_only_there():
+    """The linter's own print rules (a switch told by an outline) are replaced by the site's:
+    the switch is hidden on paper, see tests/test_print.py."""
+    assert CSS_NO_COMMENTS.count("@media print") == 1
+    assert CSS_NO_COMMENTS.rstrip().endswith("}")
+    assert CSS_NO_COMMENTS.rindex("@media print") > CSS_NO_COMMENTS.rindex("@media (max-width")
 
 
 def test_mark_is_styled_as_in_the_report():

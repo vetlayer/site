@@ -94,7 +94,9 @@ def test_every_contrast_pair_is_at_least_4_5_and_matches_the_printed_number(colu
 
 def test_one_breakpoint_at_640px():
     widths = re.findall(r"@media\s*([^{]+){", CSS_NO_COMMENTS)
-    assert widths and {w.strip() for w in widths} == {"(max-width: 640px)"}
+    # one breakpoint, and the print block, which is not a breakpoint (see test_print.py)
+    assert widths and {w.strip() for w in widths} == {"(max-width: 640px)", "print"}
+    assert [w.strip() for w in widths].count("(max-width: 640px)") == 1
     assert "@container" not in CSS_NO_COMMENTS
 
 
