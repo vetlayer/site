@@ -44,7 +44,7 @@ SENTENCE = (
 SENTENCE_HTML = SENTENCE.replace("'", "&#39;")  # the page writes the apostrophe as an entity
 TOO_MANY_HTML = (
     "This server lists more than 2,000 tools. "
-    "The linter reads at most 2,000, here and on your machine."
+    "The linter reads at most 2,000 from a server, here and on your machine."
 )
 COMMAND = f"{LOCAL_COMMAND} --url https://mcp.example.com/mcp"
 CMD_BLOCK = f'<div class="cmd"><pre><span class="p">$ </span><code>{COMMAND}</code></pre></div>'

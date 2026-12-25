@@ -44,7 +44,7 @@ REPORT_TOO_LARGE = (
 # The tool stops at this many whenever it reads a live server, so the page offers no command.
 TOO_MANY_TOOLS = (
     "This server lists more than 2,000 tools. "
-    "The linter reads at most 2,000, here and on your machine."
+    "The linter reads at most 2,000 from a server, here and on your machine."
 )
 TOO_LARGE_ANSWER = "The server's answer was too large to check."
 BLOCKED_CONNECTION = "blocked"  # the OSError text; the CLI never shows it

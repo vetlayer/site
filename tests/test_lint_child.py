@@ -774,7 +774,7 @@ def test_a_list_of_more_than_2000_tools_has_its_own_sentence():
     assert out == lint_child.TOO_MANY_TOOLS
     assert out == (
         "This server lists more than 2,000 tools. "
-        "The linter reads at most 2,000, here and on your machine."
+        "The linter reads at most 2,000 from a server, here and on your machine."
     )
 
 
