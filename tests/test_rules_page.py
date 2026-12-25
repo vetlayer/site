@@ -97,17 +97,17 @@ def test_the_page_title_and_hero(html):
     assert '<a class="btn" href="/">Lint a server</a>' in html
 
 
-def test_the_write_up_button_appears_only_when_that_post_exists(content_dir):
+def test_the_post_button_appears_only_when_that_post_exists(content_dir):
     without = make_client(content_dir).get("/rules").text
-    assert "Read the long write-up" not in without and "/posts/design-rules" not in without
+    assert "Read the post" not in without and "/posts/design-rules" not in without
     write_post(content_dir, "design-rules", "Design rules", "2026-01-02")
     write_post(content_dir, "other", "Other", "2026-01-03")
     with_post = make_client(content_dir).get("/rules").text
-    assert '<a class="btn ghost" href="/posts/design-rules">Read the long write-up</a>' in with_post
+    assert '<a class="btn ghost" href="/posts/design-rules">Read the post</a>' in with_post
     write_post(content_dir, "design-rules", "Design rules", "2026-01-02")
     only_other = content_dir / "posts" / "design-rules.md"
     only_other.unlink()
-    assert "write-up" not in make_client(content_dir).get("/rules").text
+    assert "Read the post" not in make_client(content_dir).get("/rules").text
 
 
 def test_the_severity_legend_has_the_mockups_words(html):
