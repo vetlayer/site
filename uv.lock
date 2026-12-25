@@ -1110,7 +1110,7 @@ wheels = [
 [[package]]
 name = "vetlayer"
 version = "0.1.0"
-source = { git = "https://github.com/vetlayer/vetlayer?rev=2ae2a854b507338d25d4c1d9fbf9b433987dde7b#2ae2a854b507338d25d4c1d9fbf9b433987dde7b" }
+source = { git = "https://github.com/vetlayer/vetlayer?rev=ac5f59a8442904c76526a49429a34c7a5b1b62c6#ac5f59a8442904c76526a49429a34c7a5b1b62c6" }
 dependencies = [
     { name = "anyio" },
     { name = "httpx2" },
@@ -1149,7 +1149,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "markdown-it-py", specifier = ">=3.0" },
     { name = "uvicorn", specifier = ">=0.30" },
-    { name = "vetlayer", git = "https://github.com/vetlayer/vetlayer?rev=2ae2a854b507338d25d4c1d9fbf9b433987dde7b" },
+    { name = "vetlayer", git = "https://github.com/vetlayer/vetlayer?rev=ac5f59a8442904c76526a49429a34c7a5b1b62c6" },
 ]
 
 [package.metadata.requires-dev]

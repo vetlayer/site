@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-vetlayer = { git = "https://github.com/vetlayer/vetlayer", rev = "2ae2a854b507338d25d4c1d9fbf9b433987dde7b" }
+vetlayer = { git = "https://github.com/vetlayer/vetlayer", rev = "ac5f59a8442904c76526a49429a34c7a5b1b62c6" }
 
 [dependency-groups]
 dev = [
