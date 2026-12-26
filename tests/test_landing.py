@@ -215,12 +215,12 @@ def test_the_fourteen_rules_link_into_the_rules_page(html):
 
 
 def test_the_command_is_the_one_that_is_true_today(html):
-    assert LOCAL_COMMAND == "uvx --from git+https://github.com/vetlayer/vetlayer vetlayer lint"
+    assert LOCAL_COMMAND == "uvx vetlayer lint"
     assert (
         '<pre><span class="p">$ </span><code>'
         f'{LOCAL_COMMAND} <span class="a a-url">--url https://mcp.example.com/mcp</span>'
     ) in html
-    assert "uvx vetlayer lint" not in html
+    assert "git+https" not in html
     assert html.count("<code>") == 1 and html.count("</code></pre>") == 1
 
 
