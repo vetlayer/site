@@ -2,8 +2,6 @@
 {% macro row(label, key, whole=None) -%}
 <tr><th scope="row">{{ label }}</th><td>{{ n[key] | grouped }}</td><td>{% if whole %}{{ percent(n[key], n[whole]) }}{% endif %}</td></tr>
 {%- endmacro %}
-{% block robots %}<meta name="robots" content="noindex, nofollow">
-{% endblock %}
 {% block title %}Tool lists in the MCP registry, {{ month }} {{ card.date.year }} - VetLayer{% endblock %}
 {% block content %}
 <section class="rhead"><div class="wrap"><div class="narrow">

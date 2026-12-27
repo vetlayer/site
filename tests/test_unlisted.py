@@ -96,7 +96,7 @@ def test_a_report_too_large_to_show_says_noindex_and_no_store(site):
 
 def test_the_public_pages_are_not_marked_noindex(site):
     _, client = site
-    for path in ("/", "/rules", "/example", "/example/report.json", "/posts"):
+    for path in ("/", "/rules", "/example", "/example/report.json", "/posts", "/scorecard"):
         assert "x-robots-tag" not in client.get(path).headers, path
 
 
@@ -157,7 +157,7 @@ def test_every_other_page_under_lint_says_noindex_in_a_meta_tag_too(site, monkey
 
 def test_the_public_pages_have_no_robots_meta_tag(site):
     _, client = site
-    for path in ("/", "/rules", "/example", "/posts", "/posts/first"):
+    for path in ("/", "/rules", "/example", "/posts", "/posts/first", "/scorecard"):
         r = client.get(path)
         assert r.status_code == 200 and robots_meta(r.text) == [], path
 
