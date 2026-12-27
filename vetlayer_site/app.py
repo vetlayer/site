@@ -64,6 +64,10 @@ RULES_DESCRIPTION = (
 )
 PRIVACY_DESCRIPTION = "Privacy on this site, and how to reach us."
 POSTS_DESCRIPTION = "Posts from VetLayer about tools for agents."
+SCORECARD_DESCRIPTION = (
+    "Totals from one run over the public MCP registry: what {lists} tool lists look like to "
+    "the linter. No server is named."
+)
 REPORT_TITLE = "A VetLayer lint report"
 REPORT_DESCRIPTION = (
     "One MCP server's tool list, checked against published design rules. The link is unlisted."
@@ -499,7 +503,9 @@ def create_app(
             month=MONTHS[scorecard.date.month - 1],
             rules=SCORECARD_RULES,
             titles={rule.id: rule.title for group in rules_page.groups for rule in group.rules},
-            **GENERIC_PREVIEW,
+            meta_description=SCORECARD_DESCRIPTION.format(
+                lists=grouped(scorecard.totals["answered.servers"])
+            ),
         )
         response.headers["X-Robots-Tag"] = PRIVATE_HEADERS["X-Robots-Tag"]
         return response
