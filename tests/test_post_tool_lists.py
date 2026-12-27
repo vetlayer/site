@@ -18,8 +18,11 @@ TEXT = re.sub(r"\]\([^)]*\)", "]", POST.split("---\n", 2)[2]).replace("[", "").r
 N = json.loads(SCORECARD_FILE.read_text(encoding="utf-8"))["totals"]
 
 unread = N["contacted.unreachable"] + N["contacted.compressed"] + N["contacted.error"]
-# Each passage of the post with a number from the file, with the number worked out here.
-FROM_THE_FILE = [
+# Every passage of the post with a number in digits. A number the file has is worked out here.
+# The file does not have 62,414, 89%, 83%, 67%, 91,111 and 23% (the maintainer's reviewer
+# recounted them from the scan's own data), nor 92% and 326, which follow from the run's full
+# totals. The last two passages are the cited study's.
+PASSAGES = [
     f"the {N['contacted.hosts']:,} hosts in the registry",
     f"{N['contacted.ok']:,} sent a list.",
     f"{N['contacted.auth_required']:,} asked for credentials",
@@ -27,35 +30,40 @@ FROM_THE_FILE = [
     f"read all {N['answered.tools.total']:,} tools",
     f"nine in ten have {N['answered.tools.p90']} or fewer",
     f"{N['answered.no_write_tool']:,} servers, about two thirds, don’t list a single write",
-    f"neither on {N['rules.R9.findings']:,} of ",
-    f"{N['rules.R11.findings']:,} writes, or ",
+    f"neither on {N['rules.R9.findings']:,} of 62,414 writes, or 89%.",
+    f"{N['rules.R11.findings']:,} writes, or 67%, have neither.",
     f"Another {N['answered.findings.info']:,} have a longer one",
     f"{N['answered.no_critical_no_warning']:,} servers had no critical findings and no warnings",
+    "One problem makes up 92% of the critical findings",
+    "83% of the servers with a critical finding have it.",
+    "Only 326 tools have an empty description",
+    "But 91,111 tools, or 23%, have one under 20 words.",
+    "It sampled 1,000 MCP server repositories",
+    "about 90% of destructive tools have no confirmation on the server.",
 ]
-# Recounted from the scan's own data by the maintainer's reviewer, and not in the file; 92% and
-# 326 are from the run's full totals. The last two are the cited study's.
-NOT_IN_THE_FILE = ["62,414", "89%", "83%", "67%", "91,111", "23%", "92%", "326", "1,000", "90%"]
-THE_RULE = ["20"]  # R5's own limit in words
 
 
 def numbers(text: str) -> list[str]:
     return re.findall(r"(?<!\w)\d[\d,]*%?(?<!,)", text)
 
 
-@pytest.mark.parametrize("passage", FROM_THE_FILE)
-def test_a_number_the_file_has_is_the_files(passage):
+@pytest.mark.parametrize("passage", PASSAGES)
+def test_each_number_stands_in_its_sentence_and_is_the_files_if_the_file_has_it(passage):
     assert TEXT.count(passage) == 1
 
 
 def test_no_other_number_is_in_the_post():
-    known = [n for passage in FROM_THE_FILE for n in numbers(passage)]
-    assert sorted(numbers(TEXT)) == sorted(known + NOT_IN_THE_FILE + THE_RULE)
+    left = TEXT
+    for passage in PASSAGES:
+        left = left.replace(passage, "")
+    assert numbers(left) == []
 
 
 def test_the_title_and_the_numbers_written_as_words():
     assert f"title: What {N['contacted.ok']:,} tool lists look like\n" in POST
     assert N["answered.tools.median"] == 6 and "The median list has six tools" in TEXT
     assert round(N["answered.no_write_tool"] / N["answered.servers"], 1) == 0.6
+    assert "## Two thirds of writes don’t say they’re safe to repeat" in TEXT  # 67%
     assert "One in four had nothing serious" in TEXT
     assert round(N["answered.no_critical_no_warning"] / N["answered.servers"], 2) == 0.26
     rules = {k.split(".")[1] for k in N if k.startswith("rules.")}
