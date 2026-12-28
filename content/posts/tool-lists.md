@@ -40,7 +40,8 @@ Some clients ask the person before a tool runs, but you don’t get to pick the 
 
 Can an agent get around it? That depends on how it’s built:
 
-- **A confirm parameter** is the weakest. The agent can fill it in without asking anyone.
+- **An instruction** that tells the agent to ask first is the weakest. Nothing checks it, and not every client passes it on.
+- **A confirm parameter** is only a little better. The agent can fill it in without asking anyone.
 - **Two steps** are better. One call proposes the change and says what will happen, and a second call runs it. It still counts on the agent to stop and ask in between.
 - **A yes the agent can’t give** is the strongest. The person approves somewhere the agent can’t reach, and the server checks for it.
 
@@ -67,6 +68,7 @@ An agent picks a tool from its name, its description and its parameters. If you 
 - They describe tool lists as written. They don’t say what a server does when a tool is called, and some may confirm in a way a list doesn’t show.
 - Servers that asked for credentials aren’t in here. I’d expect to see more writes among them.
 - Whether a tool is a read or a write is the linter’s guess. It will get some wrong.
+- About four in five servers also send instructions when a client connects, and some tell the agent to ask before a change. The linter doesn’t read those yet.
 
 ## How does yours compare?
 
