@@ -221,6 +221,23 @@ def test_the_example_description_counts_the_tools_of_the_example(site):
     assert "nine tools" in one(client.get("/example").text, "description")
 
 
+def test_the_scorecards_preview_is_its_title_and_its_own_sentence(client):
+    html = client.get("/scorecard").text
+    title = "Tool lists in the MCP registry, December 2026 - VetLayer"
+    sentence = (
+        "Totals from one run over the public MCP registry: what 31,649 tool lists look like to "
+        "the linter. No server is named."
+    )
+    assert head(html).title == title and one(html, "og:title") == title
+    assert one(html, "og:description") == sentence
+    assert one(html, "description") == sentence
+
+
+def test_the_number_in_that_sentence_comes_from_the_file():
+    source = (ROOT / "vetlayer_site" / "app.py").read_text()
+    assert "31,649" not in source
+
+
 def test_a_post_describes_itself_with_its_first_paragraph_as_plain_text(site):
     _, client = site
     html = client.get("/posts/first").text
