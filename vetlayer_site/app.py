@@ -491,8 +491,8 @@ def create_app(
 
     @app.get("/scorecard", response_class=HTMLResponse)
     async def scorecard_page() -> HTMLResponse:
-        # Linked from nowhere, and kept out of search, until the maintainer says otherwise.
-        response = page(
+        # Linked from the home page and a post, and from no menu yet.
+        return page(
             "scorecard.html",
             card=scorecard,
             n=scorecard.totals,
@@ -501,8 +501,6 @@ def create_app(
             titles={rule.id: rule.title for group in rules_page.groups for rule in group.rules},
             **GENERIC_PREVIEW,
         )
-        response.headers["X-Robots-Tag"] = PRIVATE_HEADERS["X-Robots-Tag"]
-        return response
 
     @app.get("/privacy", response_class=HTMLResponse)
     async def privacy() -> HTMLResponse:

@@ -1,7 +1,7 @@
 """The numbers of the December 2026 registry run: `/scorecard` and the home page's band.
 
 Totals only. The file holds counts, a date and a commit; nothing on either page names a server.
-The page is linked from nowhere and says noindex, until the maintainer says otherwise.
+The page is public: the home page and the post on tool lists link to it, no menu does.
 """
 
 import html as htmllib
@@ -11,7 +11,8 @@ import re
 import pytest
 
 from tests.all_pages import build_all
-from tests.test_unlisted import NOINDEX, crawl
+from tests.test_layout import links
+from tests.test_unlisted import crawl, robots_meta
 from vetlayer_site.scorecard import SCORECARD_FILE, ScorecardError, load_scorecard, percent
 
 DATA = json.loads(SCORECARD_FILE.read_text(encoding="utf-8"))
@@ -208,7 +209,7 @@ def test_each_table_is_named_by_its_heading_and_the_link_sends_no_referrer(page)
     assert named == ["answers", "lists", "by-rule"]
     assert all(f'<h2 class="h2" id="{i}">' in page for i in named)
     assert f'{DATA["commit"]}" rel="noreferrer">' in page
-    assert 'property="og:url"' not in page  # unlisted: the preview is the general one
+    assert 'property="og:url"' not in page  # the preview is the general one
 
 
 def test_a_small_count_is_never_shown_as_zero_percent(page):
@@ -226,19 +227,29 @@ def test_each_rule_that_reads_a_tool_list_has_its_row_and_its_link(page, client)
     assert set(rows) <= ids
 
 
-# ---------------------------------------------------------------- unlisted, for now
+# ---------------------------------------------------------------- public, and in no menu
 
 
-def test_it_says_noindex_in_the_header_and_in_the_page(client, page):
-    assert client.get("/scorecard").headers["x-robots-tag"] == NOINDEX
-    assert '<meta name="robots" content="noindex, nofollow">' in page
+def test_it_may_be_indexed(client, page):
+    assert "x-robots-tag" not in client.get("/scorecard").headers
+    assert robots_meta(page) == [] and "noindex" not in page
 
 
-def test_no_page_links_to_it(client, tmp_path):
-    assert "/scorecard" not in crawl(client)
+def test_the_home_pages_sentence_about_the_run_links_to_it(client):
+    html = client.get("/").text
+    sentence = next(p for p in re.findall(r"<p.*?</p>", html, re.S) if "In December 2026 we" in p)
+    assert re.findall(r'<a href="([^"]*)">([^<]*)</a>', sentence) == [
+        ("/scorecard", "56,444 hosts in the public MCP registry")
+    ]
+    assert html.count('"/scorecard"') == 1
+    assert "/scorecard" in crawl(client)
+
+
+def test_no_header_and_no_footer_links_to_it_or_to_the_posts(tmp_path):
     for name, served in build_all(tmp_path).items():
-        if name != "scorecard":
-            assert "/scorecard" not in served.html, name
+        for where, attrs in ((a[0], a[1]) for a in links(served.html)):
+            if where != "main":
+                assert not attrs["href"].startswith(("/scorecard", "/posts")), (name, where)
 
 
 # ---------------------------------------------------------------- the home page
