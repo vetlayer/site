@@ -1,4 +1,4 @@
-# Fourteen design rules for MCP servers
+# Fifteen design rules for MCP servers
 
 Each rule says how a tool list should be written for an agent, and when the linter fires. Every finding in a report links to its rule on this page.
 
@@ -48,7 +48,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 - Severity: warning
 - Checked from: a tool list
 
-**R8. Errors are instructions.** An error tells the agent what to do next: which parameter was wrong, what a valid value looks like, which tool to call instead.
+**R8. Errors are instructions.** An error tells the agent what to do next: which parameter was wrong, what a valid value looks like, which tool to call instead, or how long to wait before trying again. When a call did part of its job, the error says which part, so a retry repeats nothing.
 
 - When it fires: Fires for an error of fewer than 15 words, or one that names no tool and no parameter.
 - Severity: warning
@@ -88,8 +88,29 @@ Each rule says how a tool list should be written for an agent, and when the lint
 - Severity: critical
 - Checked from: your playbooks
 
-**R14. Bound every result.** Cap inline results, page every list, and return a summary with a pointer for large payloads.
+**R14. Bound every result.** Cap inline results, page every list, and return a summary with a pointer for large payloads. A result that stops at a limit says so, and says how to get the rest.
 
 - When it fires: Fires for a result larger than the cap.
 - Severity: warning
 - Checked from: a recorded session
+
+**R15. Don't break a tool an agent already uses.** Removing a tool, changing a parameter, or narrowing an enum breaks agents that learned the old list. Add a new tool or an optional parameter instead, and say in the old tool's description that it is deprecated.
+
+- When it fires, once the check is built: Fires for a removed tool; a parameter that was removed, made required, or retyped so that an old value no longer fits; a new required parameter; or a narrowed enum. Two tool lists cannot show a rename: it is reported as a parameter removed, and as a new required parameter when the new one is required. A removed tool is not a finding when the earlier list marked it: its description began with "Deprecated", in any case.
+- Severity: critical
+- Checked from: two tool lists
+
+---
+
+## The life of a tool
+
+This isn't a rule, but the tooling leans on it. A tool goes through four stages:
+
+1. **Active.** In the list and working.
+2. **Deprecated.** Still in the list and working. Its description opens with "Deprecated, use X."
+3. **Retired.** Out of the list. A call still gets an answer: an error that names the tool to use instead (R8).
+4. **Removed.** Gone.
+
+How long a tool stays deprecated depends on who still holds its name. An agent that reads the list fresh moves on in its next session. A client with a cached list moves on when the cache runs out. A saved workflow or a config moves on when a person edits it. Wait for the slowest of these, and say up front how long that will be.
+
+If you have no policy yet, 90 days deprecated and 30 days retired is a place to start.

@@ -43,8 +43,15 @@ def render_markdown(text: str) -> str:
 
 
 SEVERITIES = ("critical", "warning", "info")
-CHECKED_FROM = ("a tool list", "a recorded session", "your playbooks")
-RULE_KEYS = {"When it fires": "fires", "Severity": "severities", "Checked from": "checked_from"}
+CHECKED_FROM = ("a tool list", "two tool lists", "a recorded session", "your playbooks")
+NOT_BUILT = "When it fires, once the check is built"  # the page shows this label, these words
+RULE_KEYS = {
+    "When it fires": "fires",
+    NOT_BUILT: "fires",
+    "Severity": "severities",
+    "Checked from": "checked_from",
+}
+AFTER_THE_RULES = "---"
 RULE_LINE = re.compile(r"\*\*R(\d+)\. (.*?)\.\*\*(?: (.+))?")
 BULLET = re.compile(r"- ([^:]+):(?: (.*))?")
 
@@ -61,6 +68,7 @@ class RuleText:
     fires: str | None
     severities: tuple[str, ...]
     checked_from: str
+    built: bool  # False when `fires` says what a check will do that does not exist yet
 
 
 @dataclass(frozen=True)
@@ -82,6 +90,7 @@ class RulesPage:
     title: str
     lead: str
     groups: tuple[Group, ...]
+    after: str  # Markdown: the sections after the rules, or ""
 
 
 def _finish_rule(draft: dict[str, Any]) -> RuleText:
@@ -93,7 +102,7 @@ def _finish_rule(draft: dict[str, Any]) -> RuleText:
         raise RulesError(f"{rid}: the title is empty (line {draft['line']})")
     if not draft["principle"]:
         raise RulesError(f"{rid}: no principle sentence after the title (line {draft['line']})")
-    if draft.get("checked_from") == "a tool list" and "fires" not in draft:
+    if draft.get("checked_from") == "a tool list" and not ("fires" in draft and draft["built"]):
         raise RulesError(
             f"{rid}: checked from a tool list, so it needs a 'When it fires' line "
             f"(rule starts at line {draft['line']})"
@@ -105,6 +114,7 @@ def _finish_rule(draft: dict[str, Any]) -> RuleText:
         fires=draft.get("fires"),
         severities=draft["severities"],
         checked_from=draft["checked_from"],
+        built=draft["built"],
     )
 
 
@@ -113,8 +123,19 @@ def load_rules(text: str) -> RulesPage:
 
     A rule is `**R<n>. Title.** Principle.` and up to three `- Key: value` lines (When it
     fires, Severity, Checked from). Everything else is an error. Plain text only: the page
-    escapes every field.
+    escapes every field. A `---` line ends the rules: what follows is Markdown, in sections of
+    its own, and is no part of a rule.
     """
+    after = ""
+    lines = text.splitlines()
+    if AFTER_THE_RULES in lines:
+        end = lines.index(AFTER_THE_RULES)
+        after = "\n".join(lines[end + 1 :]).strip()
+        lines = lines[:end]
+        if not after:
+            raise RulesError(f"line {end + 1}: there is nothing after the '---' line")
+        if not after.startswith("## "):
+            raise RulesError(f"line {end + 1}: what follows '---' must start with a '## ' heading")
     title: str | None = None
     lead: str | None = None
     groups: list[tuple[str, list[RuleText]]] = []
@@ -128,7 +149,7 @@ def load_rules(text: str) -> RulesPage:
             groups[-1][1].append(_finish_rule(draft))
             draft = None
 
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(lines, start=1):
         if not line.strip():
             continue
         if line.startswith("# "):
@@ -168,6 +189,7 @@ def load_rules(text: str) -> RulesPage:
                 "title": match.group(2),
                 "principle": match.group(3) or "",
                 "line": number,
+                "built": True,
             }
         elif line.startswith("- "):
             match = BULLET.fullmatch(line)
@@ -197,6 +219,8 @@ def load_rules(text: str) -> RulesPage:
                 raise RulesError(f"line {number}: {draft['id']}: unknown 'Checked from' {value!r}")
             else:
                 draft[field] = value
+                if key == NOT_BUILT:
+                    draft["built"] = False
         elif lead is None and not groups:
             lead = line.strip()
         else:
@@ -211,7 +235,7 @@ def load_rules(text: str) -> RulesPage:
     for name, rules in groups:
         if not rules:
             raise RulesError(f"group {name!r} has no rules")
-    return RulesPage(title, lead, tuple(Group(n, tuple(r)) for n, r in groups))
+    return RulesPage(title, lead, tuple(Group(n, tuple(r)) for n, r in groups), after)
 
 
 DESCRIPTION_LIMIT = 200

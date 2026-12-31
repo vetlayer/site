@@ -199,7 +199,7 @@ a two by two grid (As served, Parameters, Looks like, Missing), then the fix on 
 `tools/call` struck through with a dashed segment and an open dot, You read the report. At
 640px and under it is a vertical line down the left.
 
-**Rule columns** (landing, rules). The fourteen rules in their four groups, one column per
+**Rule columns** (landing, rules). The fifteen rules in their four groups, one column per
 group, id in mono then title. One column at 640px and under.
 
 **Two ways table** (landing). Columns "On vetlayer.dev" and "On your machine and in CI", rows

@@ -25,7 +25,13 @@ from vetlayer.render import Report, report_sections, to_markdown
 
 from vetlayer_site import guards, lint_child
 from vetlayer_site.badge import render_badge, render_not_enabled
-from vetlayer_site.content import RulesError, load_posts, load_rules
+from vetlayer_site.content import (
+    NOT_BUILT,
+    RulesError,
+    load_posts,
+    load_rules,
+    render_markdown,
+)
 from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
@@ -53,13 +59,13 @@ PREVIEW_ALT = (
     "The VetLayer mark, two bars, red over yellow, and the name VetLayer on deep green, "
     "over the line “Agents can’t ask what you meant.”"
 )
-# No count of rules here: a run checks a part of the fourteen, and the report page says which.
+# No count of rules here: a run checks a part of the rules, and the report page says which.
 HOME_DESCRIPTION = (
     "VetLayer checks an MCP server's tool list against published design rules. "
     "Paste a URL. No tool is called."
 )
 RULES_DESCRIPTION = (
-    "Fourteen design rules for MCP servers: how a tool list should be written for an agent, "
+    "Fifteen design rules for MCP servers: how a tool list should be written for an agent, "
     "and when the linter fires."
 )
 PRIVACY_DESCRIPTION = "Privacy on this site, and how to reach us."
@@ -486,6 +492,8 @@ def create_app(
         return page(
             "rules.html",
             page=rules_page,
+            after=render_markdown(rules_page.after),
+            not_built=NOT_BUILT,
             results=example.results,
             has_write_up="design-rules" in posts_by_slug,
             current="rules",

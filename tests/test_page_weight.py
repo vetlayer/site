@@ -44,9 +44,9 @@ FIRST_VISIT_GZIP = 97_000  # the largest, at the same tip, is about 85 400; 14 p
 
 # Per page: (raw bytes of HTML, gzip bytes of HTML, why this much).
 HTML_BUDGET = {
-    "home": (13_500, 4_400, "the form, five sections and the fourteen rules; 15 percent"),
+    "home": (13_500, 4_400, "the form, five sections and the fifteen rules; 15 percent"),
     "home-refused": (13_800, 4_500, "the home page and one error sentence"),
-    "rules": (23_000, 3_800, "fourteen rules with their cards; 15 percent"),
+    "rules": (26_800, 4_900, "fifteen rules with their cards and the life of a tool; 15 percent"),
     "example": (40_500, 5_700, "the bike shop report: 9 tools, 26 findings, all closed rows"),
     "report-bikeshop": (
         41_000,

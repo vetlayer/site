@@ -16,7 +16,7 @@ Narrow the window to 640px or less to see the phone layout; every page has one.
 | `mockups/report-by-tool.html` | `/lint/<id>` | The same page with the switch on By tool. |
 | `mockups/report-clean.html` | `/lint/<id>` | A report with nothing found (the bike shop after the fixes, 11 tools). |
 | `mockups/report-large.html` | `/lint/<id>` | A report for 139 tools. The server is made up; the counts are those of the largest of the three public servers in the linter's examples. |
-| `mockups/rules.html` | `/rules` | The fourteen rules. |
+| `mockups/rules.html` | `/rules` | The fifteen rules, and the life of a tool. |
 | `mockups/could-not-lint.html` | after a failed run | A run that could not be done. |
 | `mockups/report-gone.html` | an expired link | A report that has been deleted. |
 | `mockups/form-states.html` | reference sheet | Every state of the form, the sentence for each reason a run stops, and the status signs. Not a page of the site. |
@@ -45,7 +45,9 @@ component. Where a mockup and `tokens.md` disagree, `tokens.md` wins.
 - **The five rules that need more than a tool list.** The mockups assume all fourteen rules are
   finished before the site is public. A report from a URL still cannot decide R8, R10, R12, R13
   or R14, so they show as "Needs a session" (R13: "Needs your playbooks") and the closing band
-  says why. Until those rules exist, the same tiles and the same band are still true.
+  says why. Until those rules exist, the same tiles and the same band are still true. R15 is on
+  the rules page and not in a report: the linter does not know it yet, so a report still
+  accounts for fourteen rules.
 - **The example report link** in the header goes to a stored bike shop report. It needs a
   report that does not expire, or a page rendered from the example's saved tool list.
 - **The post** linked from the rules page lives at `/posts/design-rules` once Nick publishes it.
@@ -145,7 +147,7 @@ These sentences are the site's today. The mockups use them unchanged, and so sho
 Decided in review, so do not bring them back without asking.
 
 - An exit code shown as a verdict or a grade, on any page.
-- "Not run today" on the homepage or the rules page. This line also ruled out "nine of fourteen" until 2026-12-24, when the maintainer put "nine of its fourteen published design rules" in the homepage intro.
+- "Not run today" on the homepage or the rules page. This line also ruled out "nine of fourteen" until 2026-12-24, when the maintainer put "nine of its fourteen published design rules" in the homepage intro (fifteen since R15).
 - A Posts link in the header or footer.
 - An action or a command in the header.
 - A tool table or a full report on the homepage's first screen.

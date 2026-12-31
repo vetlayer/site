@@ -70,6 +70,9 @@ def test_load_rules_reads_the_strict_format():
     assert [r.id for r in page.groups[1].rules] == ["R3"]
 
 
+LATER_LINE = "- When it fires, once the check is built: Fires when one."
+
+
 def break_rules(old, new):
     assert old in GOOD
     return GOOD.replace(old, new, 1)
@@ -107,6 +110,64 @@ BAD = {
 @pytest.mark.parametrize("name", BAD)
 def test_load_rules_refuses_each_malformed_file_naming_the_place(name):
     text, needle = BAD[name]
+    with pytest.raises(RulesError, match=needle):
+        load_rules(text)
+
+
+def later(fires="- When it fires, once the check is built: Fires for two.\n"):
+    """GOOD with a fourth rule, one whose check does not exist yet."""
+    return (
+        GOOD
+        + "\n**R4. Four.** Principle four.\n\n"
+        + fires
+        + "- Severity: critical\n- Checked from: two tool lists\n"
+    )
+
+
+AFTER = "\n---\n\n## The end\n\nSome *text*:\n\n1. **One.** First.\n2. **Two.** Second.\n"
+
+
+def test_a_rule_can_say_when_it_will_fire_once_its_check_is_built():
+    rules = [r for g in load_rules(later()).groups for r in g.rules]
+    assert [r.built for r in rules] == [True, True, True, False]
+    assert (rules[3].fires, rules[3].checked_from) == ("Fires for two.", "two tool lists")
+
+
+@pytest.mark.parametrize(
+    "text,needle",
+    [
+        (
+            later("- When it fires: Fires.\n- When it fires, once the check is built: Fires.\n"),
+            "R4.*twice",
+        ),
+        (later("- When it fires, once the check is built:\n"), "R4.*empty"),
+        (
+            break_rules("- When it fires: Fires when one.", LATER_LINE),
+            "R1.*a tool list.*'When it fires' line",
+        ),
+    ],
+)
+def test_the_two_ways_to_say_when_a_rule_fires_do_not_mix(text, needle):
+    with pytest.raises(RulesError, match=needle):
+        load_rules(text)
+
+
+def test_the_text_after_the_rules_is_kept_as_markdown():
+    assert load_rules(GOOD).after == ""
+    page = load_rules(GOOD + AFTER)
+    assert page.after == AFTER.split("---\n")[1].strip()
+    assert page.groups == load_rules(GOOD).groups
+
+
+@pytest.mark.parametrize(
+    "text,needle",
+    [
+        (GOOD + "\n---\n", "line 26.*nothing after"),
+        (GOOD + "\n---\n\nNo heading.\n", "line 26.*'## ' heading"),
+        ("# Title\n\nThe lead.\n" + AFTER, "no groups"),
+    ],
+)
+def test_a_line_that_ends_the_rules_needs_rules_before_it_and_a_section_after_it(text, needle):
     with pytest.raises(RulesError, match=needle):
         load_rules(text)
 
@@ -174,16 +235,16 @@ def real_rules():
     return load_rules((Path(__file__).resolve().parent.parent / "content" / "rules.md").read_text())
 
 
-def test_the_real_rules_file_has_r1_to_r14_once_each_and_no_r0():
+def test_the_real_rules_file_has_r1_to_r15_once_each_and_no_r0():
     rules = [r for g in real_rules().groups for r in g.rules]
-    assert [r.id for r in rules] == [f"R{n}" for n in range(1, 15)]
+    assert [r.id for r in rules] == [f"R{n}" for n in range(1, 16)]
     assert [g.name for g in real_rules().groups] == [
         "The surface",
         "Each tool",
         "Writes and safety",
         "Workflows and results",
     ]
-    assert [len(g.rules) for g in real_rules().groups] == [4, 4, 4, 2]
+    assert [len(g.rules) for g in real_rules().groups] == [4, 4, 4, 3]
     assert "R0" not in (Path(__file__).resolve().parent.parent / "content/rules.md").read_text()
 
 
