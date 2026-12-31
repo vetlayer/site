@@ -6,7 +6,6 @@ itself gives; nothing from a request is ever part of one.
 """
 
 import re
-import sqlite3
 import threading
 from collections import Counter
 from collections.abc import Callable
@@ -15,19 +14,22 @@ from datetime import UTC, datetime
 LINT_REPORT = "lint: report"
 LINT_NO_REPORT = "lint: no report"
 
-# Words in the user agents of programs that say what they are: search crawlers, link previews,
-# command-line tools. "Cubot" is a make of phone.
+# Words in the user agents of programs that start theirs the way a browser does and still say what
+# they are. "Cubot" is a make of phone.
 _PROGRAM = re.compile(
-    r"(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp/|curl|wget|python"
-    r"|http-?client|headless",
+    r"compatible;|(?<!cu)bot|crawl|spider|slurp|preview|headless|lighthouse|powershell",
     re.IGNORECASE,
 )
 
 
 def names_itself_a_program(user_agent: str | None) -> bool:
-    """True for no user agent, and for one that names a crawler, a link preview or a tool. The
-    text is looked at here and kept nowhere. A program that claims to be a browser passes."""
-    return not user_agent or _PROGRAM.search(user_agent) is not None
+    """True unless the user agent looks like a browser's: every browser of today starts with
+    "Mozilla/5.0", and most crawlers, link previews and tools do not, or add a word that says what
+    they are. The text is looked at here and kept nowhere. A program that copies a browser's user
+    agent passes."""
+    if user_agent is None or not user_agent.startswith("Mozilla/5.0"):
+        return True
+    return _PROGRAM.search(user_agent) is not None
 
 
 class Counts:
@@ -36,7 +38,8 @@ class Counts:
     ) -> None:
         self._write = write
         self._clock = clock
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # held for a moment, so a page never waits for a write
+        self._writing = threading.Lock()  # held for a whole write
         self._waiting: Counter[tuple[str, str]] = Counter()
 
     def add(self, what: str) -> None:
@@ -45,14 +48,16 @@ class Counts:
             self._waiting[day, what] += 1
 
     def flush(self) -> None:
-        """Write what has been counted since the last time. When the database refuses, keep it for
-        the next time: the names are few, so what waits stays small."""
-        with self._lock:
-            taken, self._waiting = self._waiting, Counter()
-        if not taken:
-            return
-        try:
-            self._write([(day, what, n) for (day, what), n in taken.items()])
-        except sqlite3.Error:
+        """Write what has been counted since the last time. When that fails, for whatever reason,
+        keep it for the next time: the names are few, so what waits stays small. One write at a
+        time, so the last one at shutdown also has what a write before it could not store."""
+        with self._writing:
             with self._lock:
-                self._waiting.update(taken)
+                taken, self._waiting = self._waiting, Counter()
+            if not taken:
+                return
+            try:
+                self._write([(day, what, n) for (day, what), n in taken.items()])
+            except Exception:
+                with self._lock:
+                    self._waiting.update(taken)

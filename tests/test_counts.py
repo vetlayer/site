@@ -8,6 +8,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -16,6 +17,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import write_post
 from tests.test_lint_form import saying
 from tests.test_lint_routes import HEADER_MARKER, PEER, clocks, fake, lint, make  # noqa: F401
+from vetlayer_site import app as app_module
 from vetlayer_site import guards, show_counts
 from vetlayer_site.app import create_app
 from vetlayer_site.counts import LINT_NO_REPORT, LINT_REPORT, Counts, names_itself_a_program
@@ -87,6 +89,18 @@ def test_the_home_page_shown_with_an_error_is_not_counted(make):
         "Python-urllib/3.12",
         "python-requests/2.32",
         "Go-http-client/2.0",
+        "Mastodon/4.3.1 (http.rb/5.2.0; +https://social.example/)",
+        "Mozilla/5.0 (compatible; GoogleOther)",
+        "Mozilla/5.0 (compatible; Embedly/0.2; +http://support.embed.ly/)",
+        "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0)",
+        "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130.0 Safari/537.36 Some-Crawler",
+        "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130.0 Safari/537.36 BingPreview/1.0b",
+        "Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1",
+        "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/130.0 Safari/537.36 Chrome-Lighthouse",
+        "axios/1.7.7",
+        "node",
+        "PostmanRuntime/7.42.0",
+        "Uptime-Kuma/1.23",
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 HeadlessChrome/130.0 Safari/537.36",
     ],
 )
@@ -149,19 +163,60 @@ def test_a_refused_form_the_rate_limit_and_a_busy_site_are_not_runs(make):
 # ---------------------------------------------------------------- a failed write
 
 
-def test_a_failed_write_breaks_no_page_and_is_tried_again(make, monkeypatch):
+@pytest.mark.parametrize("error", [sqlite3.OperationalError("database is locked"), MemoryError()])
+def test_a_failed_write_breaks_no_page_and_is_tried_again(make, monkeypatch, error):
     app, client = make()
-    real = app.state.storage.add_counts
+    tried = []
 
-    def locked(rows):
-        raise sqlite3.OperationalError("database is locked")
+    def failing(rows):
+        tried.append(rows)
+        opened(client, "/")  # one more comes in while the write is failing
+        raise error
 
-    monkeypatch.setattr(app.state.storage, "add_counts", locked)
+    with monkeypatch.context() as patch:
+        patch.setattr(app.state.counts, "_write", failing)
+        assert opened(client, "/").status_code == 200
+        app.state.counts.flush()
+    assert tried == [[(DAY, "/", 1)]]
+    assert app.state.storage._db.execute("select * from counts").fetchall() == []
     assert opened(client, "/").status_code == 200
+    assert counted(app) == {(DAY, "/"): 3}
+
+
+def test_a_database_locked_by_another_program_is_waited_out(make, data_dir):
+    app, client = make(db_timeout_s=0.05)
+    other = sqlite3.connect(data_dir / "site.db", isolation_level=None)
+    other.execute("begin immediate")
+    opened(client, "/")
     app.state.counts.flush()
     assert opened(client, "/").status_code == 200
-    monkeypatch.setattr(app.state.storage, "add_counts", real)
+    other.execute("rollback")
+    other.close()
     assert counted(app) == {(DAY, "/"): 2}
+
+
+def test_a_flush_waits_for_one_that_is_running_and_takes_over_what_it_failed_to_write():
+    started, go, written = threading.Event(), threading.Event(), []
+
+    def write(rows):
+        if not started.is_set():
+            started.set()
+            assert go.wait(5)
+            raise sqlite3.OperationalError("database is locked")
+        written.append(rows)
+
+    counts = Counts(write, lambda: 1_700_000_000.0)
+    counts.add("/")
+    first = threading.Thread(target=counts.flush)
+    last = threading.Thread(target=counts.flush)  # the one at shutdown
+    first.start()
+    assert started.wait(5)
+    last.start()
+    time.sleep(0.1)
+    go.set()
+    first.join(5)
+    last.join(5)
+    assert written == [[(DAY, "/", 1)]]
 
 
 def test_a_write_that_fails_half_way_writes_nothing(tmp_path):
@@ -200,6 +255,22 @@ def test_an_open_belongs_to_the_day_it_happened_not_the_day_it_is_written(make, 
     assert counted(app) == {(DAY, "/"): 1}
 
 
+def test_a_day_is_a_day_in_utc(monkeypatch):
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    time.tzset()
+    try:
+        now, writes = [1_700_006_399.0], []  # 23:59:59 UTC on November 14, 2023
+        counts = Counts(writes.extend, lambda: now[0])
+        counts.add("/")
+        now[0] += 1
+        counts.add("/")
+        counts.flush()
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert writes == [("2023-11-14", "/", 1), ("2023-11-15", "/", 1)]
+
+
 @pytest.mark.parametrize(
     "mode,status,what",
     [
@@ -225,6 +296,26 @@ def test_a_run_whose_report_cannot_be_stored_is_one_without_a_report(make, monke
     monkeypatch.setattr(app.state.storage, "put", locked)
     assert lint(client).status_code == 503
     assert counted(app) == {(DAY, LINT_NO_REPORT): 1}
+
+
+def test_a_run_that_takes_too_long_is_one_without_a_report(make):
+    app, client = make(fake("hang"), run_timeout_s=0.3)
+    assert lint(client).status_code == 504
+    assert counted(app) == {(DAY, LINT_NO_REPORT): 1}
+
+
+def test_a_report_too_large_to_show_or_to_store_is_a_run_without_a_report(
+    make, monkeypatch, clocks
+):
+    app, client = make()
+    with monkeypatch.context() as patch:
+        patch.setattr(app.state.storage, "_max_report_bytes", 10)
+        assert lint(client).status_code == 502
+    clocks.advance(61)
+    with monkeypatch.context() as patch:
+        patch.setattr(app_module, "MAX_PAGE_BYTES", 10)
+        assert lint(client).status_code == 502
+    assert counted(app) == {(DAY, LINT_NO_REPORT): 2}
 
 
 def test_a_run_that_ends_in_an_unexpected_error_is_one_without_a_report(make, monkeypatch):
@@ -295,15 +386,26 @@ def running(content_dir, data_dir, interval):
     return create_app(settings, wall_clock=lambda: 1_700_000_000.0, counts_interval_s=interval)
 
 
-def test_the_running_site_writes_by_itself(content_dir, data_dir):
+def test_the_running_site_writes_by_itself_again_and_again(content_dir, data_dir, monkeypatch):
     app = running(content_dir, data_dir, 0.05)
-    query = "select n from counts"
+    real, tries = app.state.counts._write, []
+
+    def first_fails(rows):
+        tries.append(rows)
+        if len(tries) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        real(rows)
+
+    monkeypatch.setattr(app.state.counts, "_write", first_fails)
     with TestClient(app) as client:
-        opened(client, "/")
-        deadline = time.monotonic() + 5
-        while not app.state.storage._db.execute(query).fetchall() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        assert app.state.storage._db.execute(query).fetchall() == [(1,)]
+        for n in (1, 2, 3):
+            opened(client, "/")
+            deadline = time.monotonic() + 5
+            rows = []
+            while rows != [(n,)] and time.monotonic() < deadline:
+                time.sleep(0.02)
+                rows = app.state.storage._db.execute("select n from counts").fetchall()
+            assert rows == [(n,)]
 
 
 def test_what_is_left_is_written_at_shutdown(content_dir, data_dir):
@@ -315,13 +417,16 @@ def test_what_is_left_is_written_at_shutdown(content_dir, data_dir):
 
 def test_a_locked_database_at_shutdown_is_no_error(content_dir, data_dir, monkeypatch):
     app = running(content_dir, data_dir, 3600.0)
+    tried = []
 
     def locked(rows):
+        tried.append(rows)
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(app.state.storage, "add_counts", locked)
+    monkeypatch.setattr(app.state.counts, "_write", locked)
     with TestClient(app) as client:
         opened(client, "/")
+    assert tried == [[(DAY, "/", 1)]]
 
 
 # ---------------------------------------------------------------- reading them
