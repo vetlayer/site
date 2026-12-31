@@ -1,4 +1,4 @@
-"""SQLite storage: reports (zlib-compressed JSON, 7 days) and update signups.
+"""SQLite storage: reports (zlib-compressed JSON, 7 days), update signups and counts by day.
 
 Nothing about a visitor is kept: no IP, no URL (its path can hold a key), no header and not even
 the header name. A report row has the host name of the server that was checked, a timestamp, the
@@ -45,6 +45,12 @@ create table if not exists updates (
     created integer not null,
     unique (email, host)
 );
+create table if not exists counts (
+    day text not null,
+    what text not null,
+    n integer not null,
+    primary key (day, what)
+) without rowid;
 """
 
 
@@ -256,6 +262,21 @@ class Storage:
                 (email.lower(), host.lower(), self._now()),
             )
             return cur.rowcount == 1
+
+    def add_counts(self, rows: list[tuple[str, str, int]]) -> None:
+        """Add to the counts of a day, all rows or none. They are never purged."""
+        with self._locked():
+            self._db.execute("begin immediate")
+            try:
+                self._db.executemany(
+                    "insert into counts (day, what, n) values (?,?,?) "
+                    "on conflict (day, what) do update set n = n + excluded.n",
+                    rows,
+                )
+                self._db.execute("commit")
+            except BaseException:
+                self._db.execute("rollback")
+                raise
 
     def count(self) -> int:
         with self._locked():

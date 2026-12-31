@@ -32,8 +32,10 @@ TEXT = {
         "share it. To be removed, write to hello@vetlayer.dev and we will delete it."
     ],
     "When you visit": [
-        "We set no cookies and run no analytics. We use your IP address to limit how often one "
-        "visitor can run a lint or send an email address; it is held in memory and never stored. "
+        "We set no cookies and use no outside analytics. We count how many times the homepage and "
+        "each post are opened each day, and how many lints are run. We store nothing about who "
+        "opened or ran them. We use your IP address to limit how often one visitor can run a lint "
+        "or send an email address; it is held in memory and never stored. "
         "The site runs on Fly.io, which handles the traffic and may keep logs of its own."
     ],
     "Contact": [
