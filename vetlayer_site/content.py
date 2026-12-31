@@ -70,6 +70,11 @@ class RuleText:
     checked_from: str
     built: bool  # False when `fires` says what a check will do that does not exist yet
 
+    @property
+    def fires_label(self) -> str:
+        """What the page puts before the sentence: nothing for a check that exists."""
+        return "" if self.built else f"{NOT_BUILT}: "
+
 
 @dataclass(frozen=True)
 class Group:
@@ -90,7 +95,17 @@ class RulesPage:
     title: str
     lead: str
     groups: tuple[Group, ...]
-    after: str  # Markdown: the sections after the rules, or ""
+    after: str  # Markdown: the one section after the rules, or ""
+
+    @property
+    def after_html(self) -> str:
+        return render_markdown(self.after)
+
+    @property
+    def after_id(self) -> str:
+        """The section's anchor, made from its heading: "the-life-of-a-tool"."""
+        heading = self.after.split("\n", 1)[0]
+        return "-".join(re.findall(r"[a-z0-9]+", heading.lower()))
 
 
 def _finish_rule(draft: dict[str, Any]) -> RuleText:
@@ -123,8 +138,8 @@ def load_rules(text: str) -> RulesPage:
 
     A rule is `**R<n>. Title.** Principle.` and up to three `- Key: value` lines (When it
     fires, Severity, Checked from). Everything else is an error. Plain text only: the page
-    escapes every field. A `---` line ends the rules: what follows is Markdown, in sections of
-    its own, and is no part of a rule.
+    escapes every field. A `---` line ends the rules: what follows is Markdown, one section
+    with one `## ` heading, and is no part of a rule.
     """
     after = ""
     lines = text.splitlines()
@@ -134,8 +149,13 @@ def load_rules(text: str) -> RulesPage:
         lines = lines[:end]
         if not after:
             raise RulesError(f"line {end + 1}: there is nothing after the '---' line")
-        if not after.startswith("## "):
+        if not re.match(r"## +\S", after):
             raise RulesError(f"line {end + 1}: what follows '---' must start with a '## ' heading")
+        for number, line in enumerate(text.splitlines()[end + 1 :], start=end + 2):
+            if RULE_LINE.match(line):
+                raise RulesError(f"line {number}: a rule after the '---' line that ends the rules")
+            if re.match(r"##? ", line) and line.strip() != after.split("\n", 1)[0].strip():
+                raise RulesError(f"line {number}: what follows '---' has one '## ' heading")
     title: str | None = None
     lead: str | None = None
     groups: list[tuple[str, list[RuleText]]] = []

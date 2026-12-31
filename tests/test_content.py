@@ -157,6 +157,7 @@ def test_the_text_after_the_rules_is_kept_as_markdown():
     page = load_rules(GOOD + AFTER)
     assert page.after == AFTER.split("---\n")[1].strip()
     assert page.groups == load_rules(GOOD).groups
+    assert page.after_id == "the-end"
 
 
 @pytest.mark.parametrize(
@@ -165,6 +166,10 @@ def test_the_text_after_the_rules_is_kept_as_markdown():
         (GOOD + "\n---\n", "line 26.*nothing after"),
         (GOOD + "\n---\n\nNo heading.\n", "line 26.*'## ' heading"),
         ("# Title\n\nThe lead.\n" + AFTER, "no groups"),
+        (break_rules("## Second group", "---\n\n## Second group"), "line 22: a rule after"),
+        (GOOD + AFTER + "\n# A title\n", "line 35: .*one '## ' heading"),
+        (GOOD + AFTER + "\n## Another\n", "line 35: .*one '## ' heading"),
+        (GOOD + "\n---\n\n## \n\nText.\n", "line 26.*'## ' heading"),
     ],
 )
 def test_a_line_that_ends_the_rules_needs_rules_before_it_and_a_section_after_it(text, needle):

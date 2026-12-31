@@ -23,7 +23,7 @@
 <article class="rule" id="{{ rule.id | lower }}"><div class="rn">{{ rule.id }}</div><div>
 <h3 class="h3">{{ rule.title }}</h3>
 <p class="rp">{{ rule.principle }}</p>
-{% if rule.fires %}<p class="rf">{% if not rule.built %}{{ not_built }}: {% endif %}{{ rule.fires }}</p>
+{% if rule.fires %}<p class="rf">{{ rule.fires_label }}{{ rule.fires }}</p>
 {% endif %}</div>
 <dl class="rc">
 <div><dt>Severity</dt><dd>{% for level in rule.severities %}{{ chip(level) }}{% endfor %}</dd></div>
@@ -37,7 +37,7 @@
 {% endfor -%}
 </div></section>
 {% endfor -%}
-{% if after %}<section class="group" id="the-life-of-a-tool"><div class="wrap"><div class="prose">
-{{ after | safe }}</div></div></section>
+{% if page.after %}<section class="group" id="{{ page.after_id }}"><div class="wrap"><div class="prose">
+{{ page.after_html | safe }}</div></div></section>
 {% endif -%}
 {% endblock %}

@@ -25,13 +25,7 @@ from vetlayer.render import Report, report_sections, to_markdown
 
 from vetlayer_site import guards, lint_child
 from vetlayer_site.badge import render_badge, render_not_enabled
-from vetlayer_site.content import (
-    NOT_BUILT,
-    RulesError,
-    load_posts,
-    load_rules,
-    render_markdown,
-)
+from vetlayer_site.content import RulesError, load_posts, load_rules
 from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
@@ -492,8 +486,6 @@ def create_app(
         return page(
             "rules.html",
             page=rules_page,
-            after=render_markdown(rules_page.after),
-            not_built=NOT_BUILT,
             results=example.results,
             has_write_up="design-rules" in posts_by_slug,
             current="rules",

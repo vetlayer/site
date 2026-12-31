@@ -308,6 +308,14 @@ def test_the_life_of_a_tool_stands_after_the_rules_word_for_word(html):
     assert "The life of a tool" not in html[: html.index('<section class="group">')]  # not a rule
 
 
+def test_the_section_after_the_rules_has_an_anchor_made_from_its_heading(content_dir):
+    path = content_dir / "rules.md"
+    path.write_text(path.read_text().replace("## The life of a tool", "## Tools, old & <new>"))
+    html = make_client(content_dir).get("/rules").text
+    assert '<section class="group" id="tools-old-new">' in html
+    assert "<h2>Tools, old &amp; &lt;new&gt;</h2>" in html
+
+
 def test_a_file_that_ends_with_its_rules_has_no_empty_section(content_dir):
     path = content_dir / "rules.md"
     path.write_text(path.read_text().split("\n---\n")[0])

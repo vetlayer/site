@@ -243,8 +243,10 @@ The tool name is always muted mono at body size or smaller. A count is said once
 
 **Rules page rows** (rules). The rule id large on the left, then the title, one sentence of
 principle and one of when it fires, then a small card: Severity, and On bikeshop with the
-result. For the five rules that need a recorded session or playbooks, the second line is
-"Checked from" instead.
+result. For the rules that need a recorded session, playbooks or two tool lists, the second line
+is "Checked from" instead. A rule whose sentence says what a check will do starts it with "When it
+fires, once the check is built:". After the rules comes one section of running text, "The life of
+a tool", set like a post.
 
 **Post page** (no mockup; the made-up post in `tests/long_post.py` shows its parts). The report
 page title, the date under it written out ("March 2, 2026"), then the text in one column of
