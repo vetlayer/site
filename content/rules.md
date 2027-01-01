@@ -50,7 +50,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R8. Errors are instructions.** An error tells the agent what to do next: which parameter was wrong, what a valid value looks like, which tool to call instead, or how long to wait before trying again. When a call did part of its job, the error says which part, so a retry repeats nothing.
 
-- When it fires: Fires for an error of fewer than 15 words, or one that names no tool and no parameter.
+- When it fires, once the check is built: Fires for an error of fewer than 15 words, or one that names no tool and no parameter.
 - Severity: warning
 - Checked from: a recorded session
 
@@ -64,7 +64,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R10. The agent can never do more than the person behind it.** Per-user OAuth with role-scoped tokens.
 
-- When it fires: Fires for one static key shared by every session.
+- When it fires, once the check is built: Fires for one static key shared by every session.
 - Severity: critical
 - Checked from: a recorded session
 
@@ -76,7 +76,7 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R12. Cap tool calls per session.** A runaway agent is a cost problem and a safety problem at once.
 
-- When it fires: Fires for sessions past the cap with no clear refusal.
+- When it fires, once the check is built: Fires for sessions past the cap with no clear refusal.
 - Severity: warning
 - Checked from: a recorded session
 
@@ -84,13 +84,13 @@ Each rule says how a tool list should be written for an agent, and when the lint
 
 **R13. A playbook ships only if the plain-text version works.** If steps a person could follow cannot finish with the tools that exist, the playbook is hiding a missing tool.
 
-- When it fires: Fires for a playbook that names a tool the server does not have.
+- When it fires, once the check is built: Fires for a playbook that names a tool the server does not have.
 - Severity: critical
 - Checked from: your playbooks
 
 **R14. Bound every result.** Cap inline results, page every list, and return a summary with a pointer for large payloads. A result that stops at a limit says so, and says how to get the rest.
 
-- When it fires: Fires for a result larger than the cap.
+- When it fires, once the check is built: Fires for a result larger than the cap.
 - Severity: warning
 - Checked from: a recorded session
 

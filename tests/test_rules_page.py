@@ -182,13 +182,14 @@ def test_every_rule_says_when_it_fires(articles):
     for rid, article in articles.items():
         assert article["parts"].get("rf"), rid
     for rid, sentence in FIRES_OF_THE_LATER_RULES.items():
-        assert articles[rid]["parts"]["rf"] == sentence
+        label = "When it fires, once the check is built: "
+        assert articles[rid]["parts"]["rf"] == label + sentence
 
 
 def test_a_rule_without_a_fires_sentence_has_no_empty_paragraph(content_dir):
     """The file may leave it out for a rule that is not checked from a tool list."""
     path = content_dir / "rules.md"
-    line = f"- When it fires: {FIRES_OF_THE_LATER_RULES['r14']}\n"
+    line = f"- When it fires, once the check is built: {FIRES_OF_THE_LATER_RULES['r14']}\n"
     text = path.read_text()
     assert text.count(line) == 1
     path.write_text(text.replace(line, ""))
@@ -233,14 +234,22 @@ def test_session_and_playbook_rules_say_checked_from_and_link_nowhere(articles):
         assert a["dds"][-1] == ("Your playbooks" if rid == "R13" else "A recorded session")
 
 
-def test_r15_is_checked_from_two_tool_lists_and_its_check_is_not_built(articles, html):
+def test_r15_is_checked_from_two_tool_lists_and_its_check_is_not_built(articles):
     a = articles["r15"]
     assert [t for _, t in a["chips"]] == ["Critical"]
     assert a["dds"][-1] == "Two tool lists" and a["links"] == []
     assert a["parts"]["rf"].startswith(
         "When it fires, once the check is built: Fires for a removed"
     )
-    assert html.count("once the check is built") == 1
+
+
+def test_exactly_the_rules_the_linter_does_not_run_say_that_their_check_is_not_built(articles):
+    from vetlayer.rules import RULES
+
+    label = "When it fires, once the check is built: Fires for "
+    labeled = {rid.upper() for rid, a in articles.items() if a["parts"]["rf"].startswith(label)}
+    assert labeled == SESSION_RULES | {"R13", "R15"} == set(RULE_IDS) - {r.id for r in RULES}
+    assert sum("once the check" in a["parts"]["rf"] for a in articles.values()) == 6
 
 
 APPROVED = {  # the maintainer's words, December 29, 2026
