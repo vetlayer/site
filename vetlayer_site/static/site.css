@@ -587,6 +587,7 @@ details[open] > summary .chev { transform: rotate(-135deg); margin-top: 4px; }
   .rule .rn { font-size: 30px; }
   .tail { padding-bottom: 48px; }
   .prose { padding-bottom: 48px; }
+  .prose th, .prose td { min-width: 5em; padding-right: 12px; }
 }
 
 /* paper: a report, and any page, printed. The chosen side of the switch is the one that prints

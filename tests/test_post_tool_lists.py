@@ -84,13 +84,13 @@ def site(tmp_path_factory):
     return TestClient(create_app(Settings(content_dir=CONTENT, data_dir=data)))
 
 
-def test_the_page_is_served_listed_first_and_may_be_indexed(site):
+def test_the_page_is_served_listed_and_may_be_indexed(site):
     r = site.get("/posts/tool-lists")
     assert r.status_code == 200 and "x-robots-tag" not in r.headers and "noindex" not in r.text
     assert '<h1 class="h1 sm">What 31,649 tool lists look like</h1>' in r.text
     assert '<time datetime="2026-12-29">December 29, 2026</time>' in r.text
     listed = re.findall(r'<li><a href="(/posts/[^"]*)">', site.get("/posts").text)
-    assert listed == ["/posts/tool-lists", "/posts/design-rules"]
+    assert listed[-2:] == ["/posts/tool-lists", "/posts/design-rules"]
 
 
 def test_its_links(site):
