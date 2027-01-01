@@ -171,13 +171,15 @@ def test_each_rule_is_an_article_with_its_text_from_the_file(articles):
 
 FIRES_OF_THE_LATER_RULES = {
     "r8": "Fires for an error of fewer than 15 words, or one that names no tool and no parameter.",
+    "r10": "Fires for one static key shared by every session.",
+    "r12": "Fires for sessions past the cap with no clear refusal.",
     "r13": "Fires for a playbook that names a tool the server does not have.",
     "r14": "Fires for a result larger than the cap.",
 }
 
 
 def test_every_rule_says_when_it_fires(articles):
-    """The maintainer's words for the three rules that had no sentence, and none is left without."""
+    """The maintainer's words for the rules the linter does not run yet, and none is left without."""
     assert len(articles) == 15
     for rid, article in articles.items():
         assert article["parts"].get("rf"), rid
