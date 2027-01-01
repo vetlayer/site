@@ -179,7 +179,8 @@ def test_tables_hold_only_the_documented_columns(store):
     assert cols("reports") == ["id", "host", "created", "critical", "report", "source"]
     assert cols("updates") == ["email", "host", "created"]
     tables = {r[0] for r in store._db.execute("select name from sqlite_master where type='table'")}
-    assert tables == {"reports", "updates"}
+    assert cols("counts") == ["day", "what", "n"]
+    assert tables == {"reports", "updates", "counts"}
 
 
 def test_secure_delete_is_on(store):
