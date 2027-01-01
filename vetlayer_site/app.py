@@ -26,6 +26,12 @@ from vetlayer.render import Report, report_sections, to_markdown
 from vetlayer_site import guards, lint_child
 from vetlayer_site.badge import render_badge, render_not_enabled
 from vetlayer_site.content import RulesError, load_posts, load_rules
+from vetlayer_site.counts import (
+    LINT_NO_REPORT,
+    LINT_REPORT,
+    Counts,
+    names_itself_a_program,
+)
 from vetlayer_site.example import EXAMPLE_FILE, load_example, number_word
 from vetlayer_site.forms import FormError, read_form
 from vetlayer_site.guards import Refused, parse_badge_host, parse_target
@@ -245,6 +251,7 @@ def create_app(
     clock: Callable[[], float] = time.monotonic,
     wall_clock: Callable[[], float] = time.time,
     purge_interval_s: float = 3600.0,
+    counts_interval_s: float = 60.0,
     db_timeout_s: float = 2.0,
     example_file: Path = EXAMPLE_FILE,
 ) -> FastAPI:
@@ -256,6 +263,14 @@ def create_app(
         max_bytes=settings.max_store_bytes,
         timeout_s=db_timeout_s,
     )
+
+    counts = Counts(storage.add_counts, wall_clock)
+
+    def count_open(request: Request, what: str) -> None:
+        if request.method == "GET" and not names_itself_a_program(
+            request.headers.get("user-agent")
+        ):
+            counts.add(what)
 
     # /healthz has threads of its own: report requests waiting on a locked database must not
     # keep the health check from running.
@@ -279,13 +294,20 @@ def create_app(
                 with contextlib.suppress(sqlite3.Error):  # a locked round is tried again next time
                     await asyncio.to_thread(storage.purge)
 
-        task = asyncio.create_task(purge_forever())
+        async def write_counts_forever() -> None:
+            while True:
+                await asyncio.sleep(counts_interval_s)
+                await asyncio.to_thread(counts.flush)
+
+        tasks = [asyncio.create_task(purge_forever()), asyncio.create_task(write_counts_forever())]
         try:
             yield
         finally:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            await asyncio.to_thread(counts.flush)
             health_pool.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(
@@ -309,6 +331,7 @@ def create_app(
     app.state.settings = settings
     app.state.env = env
     app.state.storage = storage
+    app.state.counts = counts
     app.state.health_pool = health_pool
     app.state.slots = RunSlots(settings.max_concurrent)
     app.state.lint_limiter = SlidingWindowLimiter(clock=clock)
@@ -478,8 +501,10 @@ def create_app(
         return HTMLResponse(env.get_template(template).render(**context))
 
     @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
-    async def index() -> HTMLResponse:
-        return landing()
+    async def index(request: Request) -> HTMLResponse:
+        response = landing()
+        count_open(request, "/")
+        return response
 
     @app.get("/rules", response_class=HTMLResponse)
     async def rules() -> HTMLResponse:
@@ -517,12 +542,12 @@ def create_app(
         return page("posts.html", posts=posts, og_path="/posts", meta_description=POSTS_DESCRIPTION)
 
     @app.get("/posts/{slug}", response_class=HTMLResponse)
-    async def post_detail(slug: str) -> HTMLResponse:
+    async def post_detail(slug: str, request: Request) -> HTMLResponse:
         # Look the slug up in what was found at startup; never build a path from the request.
         post = posts_by_slug.get(slug)
         if post is None:
             raise HTTPException(status_code=404)
-        return page(
+        response = page(
             "page.html",
             title=post.title,
             heading=post.title,
@@ -530,6 +555,8 @@ def create_app(
             body=post.html,
             meta_description=post.description or HOME_DESCRIPTION,
         )
+        count_open(request, f"/posts/{post.slug}")
+        return response
 
     @app.api_route("/healthz", methods=["GET", "HEAD"], response_class=PlainTextResponse)
     async def healthz() -> Response:
@@ -543,12 +570,16 @@ def create_app(
 
     @app.post("/lint")
     async def lint_post(request: Request) -> Response:
+        request.state.run = None  # what to count: set once a run has started
         try:
             return await handle_lint(request)
         except StorageBusy:
             return retry_page(503, STORAGE_BUSY, 5)
         except Exception:  # nothing it said is shown or kept: it may hold the header value
             return error_page(500, text=UNEXPECTED)
+        finally:
+            if request.state.run is not None:
+                counts.add(request.state.run)
 
     async def handle_lint(request: Request) -> Response:
         try:
@@ -586,11 +617,14 @@ def create_app(
                     error=RATE_LIMITED.format(seconds=seconds),
                     url=kept,
                 )
+            request.state.run = LINT_NO_REPORT
             try:
                 report = await run_lint(
                     target, header, command=lint_command, timeout_s=run_timeout_s
                 )
             except RunError as err:
+                if err.status == 400:  # the address was refused before anything was contacted
+                    request.state.run = None
                 host = shown_only_if_clean(target.host, secret) or "that server"
                 sentence = shown_only_if_clean(err.sentence, secret) or lint_child.COULD_NOT_RUN
                 if sentence == REPORT_TOO_LARGE:
@@ -619,6 +653,7 @@ def create_app(
             )
         except ReportTooLarge:
             return no_report(host, url=kept, header_name=name)
+        request.state.run = LINT_REPORT
         return Response(
             status_code=303, headers={**PRIVATE_HEADERS, "Location": f"/lint/{report_id}"}
         )

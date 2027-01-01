@@ -227,6 +227,14 @@ fly logs
 
 Expect: uvicorn's start-up lines and nothing about visitors: the site has no access log and logs nothing itself.
 
+Read the counts: how often the homepage and each post were opened, and how many lints were run.
+
+```
+fly ssh console -C "/app/.venv/bin/python -m vetlayer_site.show_counts"
+```
+
+Expect: a line for each day and each thing counted, for the last 14 days that have a count, then the totals. Days are in UTC, so a new one starts at 4 PM in California (5 PM in summer). The last minute may be missing, and a deploy can now and then lose the last minute before it. The command opens the file read-only, so it cannot change it or leave files behind. `lint: no report` is a run that ended without a report, for example because the server asked for a key. Most search crawlers, link previews and tools such as `curl` are left out of the opens; a program that copies a browser's user agent counts. Lint runs are counted whatever sent them.
+
 Read the email addresses in the `updates` table. An address comes from a report page (kept with the host name of that report) or from the homepage (kept with the time only, so the host column is empty). There is no `sqlite3` program in the image, so use Python:
 
 ```
