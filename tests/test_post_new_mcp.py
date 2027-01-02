@@ -29,11 +29,11 @@ PASSAGES = [
     "31,291 answered again.",
     "The typical one is about 100 words",
     "a typical 161 words, against 87 for the rest.",
-    "I read a sample of 40. About 30 told an agent how to do a job with the tools.",
+    "In a sample of 40, about 30 told an agent how to do a job with the tools.",
     "38% of servers with a write tool, 20% of those without.",
     "In a sample of 40, about half told the agent",
     "4.0% of those servers have one, against 0.3% of the older ones.",
-    "Rule 13 is the one about skills.",
+    "Rule 13 covers skills, which it calls playbooks.",
     "The next version is planned for March 30, 2027.",
     "the server answered our client in the 2026-07-28 version",
     "are from a second run on December 28, 2026.",
@@ -139,6 +139,7 @@ def test_its_links(site, prose):
     rules = site.get("/rules").text
     assert rules.count('id="r13"') == 1
     rule = rules.split('id="r13"')[1][:700]
+    assert "A playbook ships only if" in rule  # "which it calls playbooks"
     assert "cannot finish with the tools that exist" in rule and "hiding a missing tool" in rule
 
 

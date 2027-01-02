@@ -9,7 +9,7 @@ MCP had its biggest change in July. People call it MCP 2.0, though officially it
 Most of it is about how a client and a server talk:
 
 - **Sessions are gone.** Every request stands alone, so any copy of your server can answer it.
-- **A server can ask first.** It can answer a call with “I need something from the person”, and the client comes back with the answer.
+- **A server asks in a new way.** It can answer a call with “I need something from the person”, and the client comes back with the answer.
 - **Tool lists can be cached.** A server says how long its list stays fresh.
 - **Requests say what they’re for.** The tool’s name is in a header, so a gateway can route or refuse a call without reading the whole message.
 
@@ -52,15 +52,15 @@ So on December 28 I went back to the servers that had sent a tool list, once eac
 
 Two things stood out.
 
-Almost everyone writes instructions. The typical one is about 100 words, and the same text rarely turns up on two domains. Servers with a write say more: a typical 161 words, against 87 for the rest. I read a sample of 40. About 30 told an agent how to do a job with the tools. The rest described the service, and several carried prices or a link to the site.
+Almost everyone writes instructions. The typical one is about 100 words, and the same text rarely turns up on two domains. Servers with a write say more: a typical 161 words, against 87 for the rest. In a sample of 40, about 30 told an agent how to do a job with the tools. The rest described the service, and several carried prices or a link to the site.
 
 About one in four of those instruction texts uses a word for sign-in, permissions, or an organization or workspace: 38% of servers with a write tool, 20% of those without. A word is not guidance. In a sample of 40, about half told the agent whose data it acts on or what it may do.
 
 Skills are still rare, and they come with the new version: 4.0% of those servers have one, against 0.3% of the older ones.
 
-The linter doesn’t read any of this yet. Instructions go to the agent as soon as a client connects, before it has picked a tool, so they deserve the same care as a tool description.
+The linter doesn’t read any of this yet. Instructions usually go to the agent as soon as a client connects, before it has picked a tool, so they deserve the same care as a tool description.
 
-[Rule 13](/rules#r13) is the one about skills. If a person couldn’t finish the steps with the tools that exist, the skill is hiding a missing tool.
+[Rule 13](/rules#r13) covers skills, which it calls playbooks. If a person couldn’t finish the steps with the tools that exist, the skill is hiding a missing tool.
 
 ## Where MCP is going
 
@@ -76,7 +76,7 @@ The protocol is getting better at saying who’s asking and what they can reach.
 
 That’s the part I’m working on. The rules should keep up with the protocol, so I’ll go back over them with each release and say what changed.
 
-The new version already shows one thing the linter can’t see. A server can now ask the person partway through a call, and nothing in a tool list says whether it does. To know, you have to watch a call happen. Recording what agents do with a server, and holding a write until someone says yes, are what I’m building next.
+There’s already one thing the linter can’t see. A server can ask the person partway through a call, and nothing in a tool list says whether it does. To know, you have to watch a call happen. Recording what agents do with a server, and holding a write until someone says yes, are what I’m building next.
 
 Have you moved a server to the new version? [Tell me](https://github.com/vetlayer/vetlayer/issues) what broke, or what got easier.
 
