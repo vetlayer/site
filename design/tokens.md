@@ -255,7 +255,7 @@ heading are the site's section and card headings, the third is 17px bold, and ea
 above its text. Code inside text is on `--sheet2`, also where it breaks over two lines; a code
 block is `--code-ink` on `--code-bg` with 8px corners. A quote has a 3px `--line2` bar and
 `--soft` text. A table has a 2px `--ink` line under its column names and a 1px `--line` under
-each row, and on screen no column is narrower than 8em. Code and tables that are wider than the
+each row, and on screen no column is narrower than 8em (5em on a phone). Code and tables that are wider than the
 text scroll sideways in their own box, which takes keyboard focus; the page never scrolls
 sideways. On paper code wraps, columns may be narrower, nothing scrolls, and the text uses the
 whole width.

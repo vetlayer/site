@@ -71,6 +71,8 @@ SET = [
     ("", ".prose pre", "overflow-x", "auto"),
     ("", ".prose pre", "border-radius", "8px"),
     ("", ".prose td", "min-width", "8em"),
+    (M, ".prose td", "min-width", "5em"),  # four short columns fit a phone without scrolling
+    (M, ".prose th", "min-width", "5em"),
     ("", ".prose h2", "font-size", "34px"),
     (M, ".prose h2", "font-size", "26px"),
     ("", ".prose h3", "font-size", "20px"),
