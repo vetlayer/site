@@ -400,3 +400,8 @@ def test_the_corner_cell_of_the_two_ways_table_has_its_own_width():
     # and it must be a rule that beats `.ways td` without beating the phone block
     specificity = lambda sel: (sel.count("."), len(re.findall(r"(?<![.\w-])[a-z]+", sel)))  # noqa: E731
     assert specificity(".ways thead td") > specificity(".ways td")
+
+
+def test_the_section_after_the_rules_does_not_double_the_space_above_the_footer():
+    assert re.search(r"\.group \.prose \{ padding-bottom: 0; \}", CSS_NO_COMMENTS)
+    assert re.search(r"\.group:last-of-type \{ padding-bottom: 80px; \}", CSS_NO_COMMENTS)

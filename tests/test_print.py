@@ -298,3 +298,11 @@ def test_a_long_list_or_table_may_break_across_pages_between_its_rows():
     assert ".rec-body > :not(.more-rows, .ev)" in whole
     assert ".rec-body > *" not in whole and not {".more-rows", ".ev"} & whole
     assert ".ev tr" in whole
+
+
+def test_a_rule_keeps_room_for_its_text_and_stays_on_one_page():
+    rule = decls(".rule")
+    first, middle, card = rule["grid-template-columns"].split()
+    assert middle == "1fr" and int(first[:-2]) + int(card[:-2]) <= 300  # of about 700 on paper
+    assert rule["break-inside"] == "avoid"
+    assert decls(".rule .rn")["font-size"] == "30px"  # "R15" fits the narrow first column

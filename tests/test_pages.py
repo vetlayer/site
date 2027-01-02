@@ -84,7 +84,7 @@ def test_home_page(client):
     assert '<h1 class="h1">Agents can’t ask what you meant.</h1>' in r.text
     assert (
         "An agent picks a tool from its name, its description and its parameters, and nothing "
-        "else. VetLayer checks that list against nine of its fourteen published design rules and shows you "
+        "else. VetLayer checks that list against nine of its fifteen published design rules and shows you "
         "where an agent will have to guess." in r.text
     )
 
@@ -114,9 +114,9 @@ def test_home_labels_every_field(client):
             assert a.get("aria-label")
 
 
-def test_rules_anchors_r1_to_r14_exist_exactly_once_and_r0_is_gone(client):
+def test_rules_anchors_r1_to_r15_exist_exactly_once_and_r0_is_gone(client):
     page = parse(client.get("/rules").text)
-    for n in range(1, 15):
+    for n in range(1, 16):
         assert page.ids.count(f"r{n}") == 1, f"r{n}"
     assert "r0" not in page.ids
 
@@ -140,7 +140,7 @@ def test_rules_source_has_every_rule_paragraph_and_no_r0():
     from tests.conftest import REAL_CONTENT
 
     text = (REAL_CONTENT / "rules.md").read_text().lower()
-    for n in range(1, 15):
+    for n in range(1, 16):
         assert text.count(f"**r{n}. ") == 1
     assert "**r0." not in text
 

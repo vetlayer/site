@@ -209,7 +209,13 @@ def test_each_table_is_named_by_its_heading_and_the_link_sends_no_referrer(page)
     assert named == ["answers", "lists", "by-rule"]
     assert all(f'<h2 class="h2" id="{i}">' in page for i in named)
     assert f'{DATA["commit"]}" rel="noreferrer">' in page
-    assert 'property="og:url"' not in page  # the preview is the general one
+    assert 'property="og:url"' not in page  # the page gives a preview no address
+
+
+def test_the_rules_a_list_can_show_are_counted_out_of_the_rules_on_the_rules_page(page, client):
+    on_page = re.findall(r'<article class="rule" id="r\d+">', client.get("/rules").text)
+    fifteen = {15: "fifteen"}[len(on_page)]
+    assert f"Nine of the {fifteen} rules read one tool list." in page
 
 
 def test_a_small_count_is_never_shown_as_zero_percent(page):
