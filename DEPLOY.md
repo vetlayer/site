@@ -69,7 +69,7 @@ Fly's own address, https://vetlayer-site.fly.dev, answers too. Use it if the dom
 - https://vetlayer.dev/
   200. The headline `Agents can’t ask what you meant` and the form.
 - https://vetlayer.dev/rules#r9
-  200. `Fourteen design rules`, scrolled to rule 9.
+  200. `Fifteen design rules`, scrolled to rule 9.
 - https://vetlayer.dev/example
   200. The report for the bike shop, `bikeshop`.
 - https://vetlayer.dev/static/site.css

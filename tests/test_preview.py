@@ -26,7 +26,7 @@ HOME_DESCRIPTION = (
     "Paste a URL. No tool is called."
 )
 RULES_DESCRIPTION = (
-    "Fourteen design rules for MCP servers: how a tool list should be written for an agent, "
+    "Fifteen design rules for MCP servers: how a tool list should be written for an agent, "
     "and when the linter fires."
 )
 EXAMPLE_DESCRIPTION = (
@@ -361,12 +361,13 @@ def test_every_page_has_each_tag_exactly_once(site):
                 assert value.startswith("https://vetlayer.dev/"), (path, key)
 
 
-def test_no_preview_says_a_run_covers_all_fourteen_rules(site):
-    """The linter checks a part of the fourteen; every report page says so itself."""
+def test_no_preview_says_a_run_covers_all_the_rules(site):
+    """The linter checks a part of the rules; every report page says so itself."""
     app, client = site
     rid = app.state.storage.put("shop.example", 0, report_sets.clean().model_dump_json())
     for path in ("/", "/nope", f"/lint/{rid}"):
-        assert "fourteen" not in one(client.get(path).text, "description"), path
+        description = one(client.get(path).text, "description")
+        assert "fourteen" not in description and "fifteen" not in description, path
 
 
 def test_the_picture_text_names_the_line_on_the_picture(site):

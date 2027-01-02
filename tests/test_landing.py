@@ -51,7 +51,7 @@ def test_the_sections_come_in_the_mockups_order(html):
         "Agents can’t ask what you meant.",
         "What comes back",
         "A run never calls a tool",
-        "Fourteen rules, published in full",
+        "Fifteen rules, published in full",
         "Two ways to run it",
         "What we found on real servers",
     ]
@@ -77,7 +77,7 @@ MOCKUP_WORDS = [
     "You read the report",
     "A few seconds later, at an unlisted link. It is kept for up to 7 days, then deleted.",
     "Each one says how a tool list should be written for an agent, and when the linter fires. Every finding in a report links to its rule.",
-    "Read the fourteen rules",
+    "Read the fifteen rules",
     "The same linter and the same rules, on the site or on your machine.",
     "One public https URL. Add an Authorization or X-API-Key header if the server needs one.",
     "A URL, a command that starts a local server, or a saved tool list.",
@@ -102,7 +102,7 @@ def test_the_mockups_words_are_served_exactly(html, words):
 def test_the_hero(html):
     assert (
         "An agent picks a tool from its name, its description and its parameters, and nothing "
-        "else. VetLayer checks that list against nine of its fourteen published design rules and shows you "
+        "else. VetLayer checks that list against nine of its fifteen published design rules and shows you "
         "where an agent will have to guess."
     ) in html
 
@@ -205,11 +205,11 @@ def test_a_clean_example_says_so_and_has_no_card(content_dir, data_dir, tmp_path
 # ---------------------------------------------------------------- the rules, the command, the band
 
 
-def test_the_fourteen_rules_link_into_the_rules_page(html):
+def test_the_fifteen_rules_link_into_the_rules_page(html):
     hrefs = re.findall(r'<li><span class="rid">(R\d+)</span><a href="([^"]*)">([^<]*)</a>', html)
-    assert [(a, b) for a, b, _ in hrefs] == [(f"R{n}", f"/rules#r{n}") for n in range(1, 15)]
+    assert [(a, b) for a, b, _ in hrefs] == [(f"R{n}", f"/rules#r{n}") for n in range(1, 16)]
     shown = [t for _, _, t in hrefs]
-    assert len(shown) == 14 and all(shown)
+    assert len(shown) == 15 and all(shown)
     assert html.count('class="rulecols"') == 1
     assert "<h3>The surface</h3>" in html and "<h3>Workflows and results</h3>" in html
 
@@ -325,5 +325,5 @@ def test_the_hero_numbers_are_the_pinned_rules_run_and_the_rules_on_the_rules_pa
     on_page = re.findall(
         r"^\*\*R\d+\. ", (Path(__file__).parent.parent / "content/rules.md").read_text(), re.M
     )
-    fourteen = {14: "fourteen"}[len(on_page)]
-    assert f"against {nine} of its {fourteen} published design rules" in html
+    fifteen = {15: "fifteen"}[len(on_page)]
+    assert f"against {nine} of its {fifteen} published design rules" in html

@@ -52,7 +52,9 @@ Content lives in `content/`: `rules.md` and one Markdown file per post in `conte
 - Checked from: a tool list
 ```
 
-`Severity` lists one to three of `critical`, `warning`, `info`, each once. `Checked from` is `a tool list`, `a recorded session` or `your playbooks`. Every rule the linter runs must be on the page, and every rule marked `a tool list` must be one the linter runs. Text is plain: the page escapes all of it.
+`Severity` lists one to three of `critical`, `warning`, `info`, each once. `Checked from` is `a tool list`, `two tool lists`, `a recorded session` or `your playbooks`. A rule can have `When it fires, once the check is built:` in place of `When it fires:`, and the page then shows those words before the sentence; a rule checked from a tool list cannot. Every rule the linter runs must be on the page, and every rule marked `a tool list` must be one the linter runs. Text is plain: the page escapes all of it.
+
+A line `---` after the last rule ends the rules. What follows is Markdown, starts with a `## ` heading and is shown after the rules as one section, not as a rule. Its anchor is made from the heading (`/rules#the-life-of-a-tool`). A second heading or a rule there is an error.
 
 ## Settings
 
